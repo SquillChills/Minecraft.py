@@ -156,6 +156,8 @@ public final class ApiSpec {
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
         api("Work", "skin", "name:s", "None", false,
                 "Change this worker's skin to the one used by the given Minecraft player: skin(\"Notch\"). An empty name resets to the default skin. Needs internet; the default skin shows until it loads.");
+        api("Work", "sneak", "enabled:a?", "bool", false,
+                "Toggle crouching (sneak() flips it). sneak(True) / sneak(False) set it explicitly. Returns whether the worker is now crouching.");
         api("Work", "equip", "item:s", "None", false,
                 "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like blocks(): equip(\"*_pickaxe\").");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");

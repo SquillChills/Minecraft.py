@@ -131,6 +131,12 @@ public final class NpcApi {
                 npc.setSkinName(n);
                 return JsonNull.INSTANCE;
             }
+            case "sneak": {
+                boolean on = !has(a, "enabled") ? !npc.isShiftKeyDown()
+                        : !(s(a, "enabled").equalsIgnoreCase("false") || s(a, "enabled").equals("0") || s(a, "enabled").equalsIgnoreCase("none"));
+                npc.setShiftKeyDown(on);
+                return new JsonPrimitive(on);
+            }
             case "equip": {
                 String id = npc.equipItem(items(s(a, "item")));
                 if (id == null) throw new ApiException("you do not carry " + s(a, "item"));

@@ -932,7 +932,7 @@ public class AdminScreen extends Screen {
             if (!wf && (hover || armedDel) && y + rh <= bottom) {
                 int rx = cx + cw - 20, ry = y + 2;
                 boolean xh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < bottom;
-                Ui.rrect(g, rx, ry, 11, 11, 3, armedDel ? Ui.RED : (xh ? 0xFF3A2A2E : 0xFF26262E));
+                Ui.rrect(g, rx, ry, 11, 11, 4, armedDel ? Ui.RED : (xh ? 0xFF3A2A2E : 0xFF26262E));
                 String xs = armedDel ? "!" : "x";
                 g.text(font, xs, rx + 6 - font.width(xs) / 2, ry + 2, armedDel ? 0xFF0C0C10 : (xh ? Ui.RED : Ui.FAINT), false);
                 if (xh) tip = armedDel ? "Click again to delete" : "Delete script";
@@ -1057,7 +1057,7 @@ public class AdminScreen extends Screen {
         if (!enabled) bg = 0xFF17171C;
         else if (primary) bg = Ui.alpha(color, hover ? 0xFF : 0xE0);
         else bg = hover ? 0xFF2C2C36 : 0xFF202028;
-        Ui.round(g, x, y, w, h, bg);
+        Ui.rrect(g, x, y, w, h, 4, bg);
         int tc = !enabled ? Ui.FAINT : (primary ? 0xFF0C0C10 : Ui.TEXT);
         g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, tc, false);
         if (enabled) btns.add(new Btn(x, y, w, h, r));
@@ -1067,7 +1067,7 @@ public class AdminScreen extends Screen {
     private void collapseBtn(GuiGraphicsExtractor g, int x, int y, int dir, String tipText, Runnable r) {
         int w = 16, h = 12;
         boolean hover = Ui.in(mx, my, x, y, w, h);
-        Ui.round(g, x, y, w, h, hover ? 0xFF2C2C36 : 0xFF1C1C24);
+        Ui.rrect(g, x, y, w, h, 4, hover ? 0xFF2C2C36 : 0xFF1C1C24);
         int c = hover ? Ui.TEXT : Ui.DIM;
         int cx = x + w / 2, cy = y + h / 2;
         for (int i = 0; i < 3; i++) {
@@ -1085,7 +1085,7 @@ public class AdminScreen extends Screen {
 
     private void iconButton(GuiGraphicsExtractor g, int x, int y, int w, int h, int kind, String label, int color, boolean enabled, Runnable r) {
         boolean hover = enabled && Ui.in(mx, my, x, y, w, h);
-        Ui.round(g, x, y, w, h, enabled ? Ui.alpha(color, hover ? 0xFF : 0xE0) : 0xFF17171C);
+        Ui.rrect(g, x, y, w, h, 4, enabled ? Ui.alpha(color, hover ? 0xFF : 0xE0) : 0xFF17171C);
         int ic = enabled ? 0xFF0C0C10 : Ui.FAINT;
         int tw = font.width(label);
         int ix = x + (w - tw - 11) / 2 + 1, iy = y + (h - 7) / 2;
@@ -1102,7 +1102,7 @@ public class AdminScreen extends Screen {
         if (!enabled) bg = 0xFF17171C;
         else if (primary) bg = Ui.alpha(color, hover ? 0xFF : 0xE0);
         else bg = hover ? 0xFF2C2C36 : 0xFF202028;
-        Ui.rrect(g, x, y, w, h, 5, bg);
+        Ui.rrect(g, x, y, w, h, 4, bg);
         int ic = !enabled ? Ui.FAINT : (primary ? 0xFF0C0C10 : Ui.TEXT);
         int cx = x + w / 2, cy = y + h / 2;
         switch (kind) {
