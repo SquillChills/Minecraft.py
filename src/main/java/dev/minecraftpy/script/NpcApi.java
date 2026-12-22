@@ -118,6 +118,11 @@ public final class NpcApi {
                 for (Map.Entry<String, Integer> e : npc.inventoryCounts().entrySet()) o.addProperty(e.getKey(), e.getValue());
                 return o;
             }
+            case "equip": {
+                String id = npc.equipItem(items(s(a, "item")));
+                if (id == null) throw new ApiException("you do not carry " + s(a, "item"));
+                return JsonNull.INSTANCE;
+            }
             case "count": {
                 String id = s(a, "item");
                 return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));

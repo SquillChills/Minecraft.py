@@ -37,6 +37,20 @@ public final class ClientData {
     public static final Map<Integer, Doc> DOCS = new HashMap<>();
     /** Per worker: script line -> time it was last seen executing (drives the brief line flashes in the editor). */
     public static final Map<Integer, Map<Integer, Long>> FLASH = new HashMap<>();
+    /** A worker's inventory as last sent by the server (read-only view): 36 inventory slots, then head/chest/legs/feet/main hand/off hand. */
+    public record Inv(net.minecraft.world.item.ItemStack[] slots, net.minecraft.world.item.ItemStack[] equip) {}
+    public static final Map<Integer, Inv> INV = new HashMap<>();
+
+    private static net.minecraft.world.item.ItemStack stackOf(JsonElement e) {
+        if (e == null || !e.isJsonArray()) return net.minecraft.world.item.ItemStack.EMPTY;
+        JsonArray a = e.getAsJsonArray();
+        var ident = net.minecraft.resources.Identifier.tryParse(a.get(0).getAsString());
+        var item = ident == null ? net.minecraft.world.item.Items.AIR : net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(ident);
+        var st = new net.minecraft.world.item.ItemStack(item, a.get(1).getAsInt());
+        if (a.get(2).getAsInt() > 0) st.setDamageValue(a.get(2).getAsInt());
+        return st;
+    }
+
     public static final Set<Integer> REQUESTED = new HashSet<>();
     public static List<String> scripts = new ArrayList<>();
     public static int selected = -1;
@@ -120,6 +134,14 @@ public final class ClientData {
                 List<String> names = new ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("names")) names.add(e.getAsString());
                 scripts = names;
+            }
+            case "inv" -> {
+                JsonArray sl = o.getAsJsonArray("slots"), eq = o.getAsJsonArray("equip");
+                var slots = new net.minecraft.world.item.ItemStack[sl.size()];
+                for (int i = 0; i < slots.length; i++) slots[i] = stackOf(sl.get(i));
+                var equip = new net.minecraft.world.item.ItemStack[eq.size()];
+                for (int i = 0; i < equip.length; i++) equip[i] = stackOf(eq.get(i));
+                INV.put(o.get("id").getAsInt(), new Inv(slots, equip));
             }
             case "renamed" -> {
                 String from = o.get("from").getAsString(), to = o.get("to").getAsString();

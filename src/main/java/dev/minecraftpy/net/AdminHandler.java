@@ -119,6 +119,10 @@ public final class AdminHandler {
                     NpcEntity n = find(o.get("id").getAsInt());
                     if (n != null) ScriptSession.stopFor(n, "stopped by admin");
                 }
+                case "get_inv" -> {
+                    NpcEntity n = find(o.get("id").getAsInt());
+                    if (n != null) send(p, n.inventoryJson());
+                }
                 case "rename_worker" -> {
                     NpcEntity n = find(o.get("id").getAsInt());
                     if (n != null) renameWorker(p, n, o.get("name").getAsString().strip());

@@ -70,7 +70,8 @@ public final class CodeEditor {
     // ---- view state
     private int scrollY, scrollX;
     private int bx, by, bw, bh, codeX, codeW, codeH, gutterW;
-    private boolean draggingSel, draggingBar;
+    private boolean draggingSel, draggingBar, draggingHBar;
+    private int hMax, hGrab;
     private int barGrab;
     private long blinkBase = System.currentTimeMillis();
     private long cacheVersion = -1;
@@ -509,11 +510,12 @@ public final class CodeEditor {
             g.fill(x + w - 6, y, x + w, y + codeH, 0x30000000);
             g.fill(x + w - 5, ty, x + w - 1, ty + th, draggingBar ? Ui.ACCENT : 0xFF3A4560);
         }
+        hMax = maxLineW + 40;
         if (maxLineW + 40 > codeW) {
             int th = Math.max(16, codeW * codeW / (maxLineW + 40));
             int tx2 = codeX + (int) ((long) scrollX * (codeW - th) / Math.max(1, maxLineW + 40 - codeW));
             g.fill(codeX, y + h - 6, codeX + codeW, y + h, 0x30000000);
-            g.fill(tx2, y + h - 5, tx2 + th, y + h - 1, 0xFF3A4560);
+            g.fill(tx2, y + h - 5, tx2 + th, y + h - 1, draggingHBar ? Ui.ACCENT : 0xFF3A4560);
         }
 
         if (focused) {
@@ -863,6 +865,14 @@ public final class CodeEditor {
             dragBar(my);
             return true;
         }
+        if (my >= by + bh - 8 && hMax > codeW) {
+            draggingHBar = true;
+            int th = Math.max(16, codeW * codeW / hMax);
+            int tx = codeX + (int) ((long) scrollX * (codeW - th) / Math.max(1, hMax - codeW));
+            hGrab = (mx >= tx && mx < tx + th) ? (int) (mx - tx) : th / 2;
+            dragHBar(mx);
+            return true;
+        }
         int r = Math.max(0, Math.min(lines.size() - 1, (int) Math.floor((my - by + scrollY) / LH)));
         int c = mx < codeX ? 0 : colAt(lines.get(r), (int) (mx - codeX + scrollX - 4), f);
         if (clicks >= 2 && mx >= codeX) {
@@ -882,6 +892,12 @@ public final class CodeEditor {
         return true;
     }
 
+    private void dragHBar(double mx) {
+        int th = Math.max(16, codeW * codeW / Math.max(1, hMax));
+        double frac = (mx - codeX - hGrab) / Math.max(1, codeW - th);
+        scrollX = (int) (Math.max(0, Math.min(1, frac)) * Math.max(0, hMax - codeW));
+    }
+
     private void dragBar(double my) {
         int totalH = lines.size() * LH;
         int th = Math.max(16, (int) ((long) codeH * codeH / (totalH + LH * 2)));
@@ -892,6 +908,10 @@ public final class CodeEditor {
     public boolean mouseDragged(double mx, double my, Font f) {
         if (draggingBar) {
             dragBar(my);
+            return true;
+        }
+        if (draggingHBar) {
+            dragHBar(mx);
             return true;
         }
         if (!draggingSel) return false;
@@ -906,6 +926,7 @@ public final class CodeEditor {
     public void mouseReleased() {
         draggingSel = false;
         draggingBar = false;
+        draggingHBar = false;
     }
 
     public boolean mouseScrolled(double mx, double my, double v, boolean shift) {

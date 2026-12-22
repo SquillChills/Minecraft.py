@@ -189,6 +189,7 @@ public final class Actions {
         private final String dir;
         private final int steps;
         private Move inner;
+        private double startX, startZ, dirX, dirZ;
 
         public MoveDir(String dir, int steps) {
             this.dir = dir == null ? "" : dir.trim().toLowerCase();
@@ -206,6 +207,10 @@ public final class Actions {
                 default -> { fail("unknown direction '" + dir + "' - use North, East, South or West"); return; }
             }
             if (steps < 1 || steps > 64) { fail("steps must be between 1 and 64"); return; }
+            startX = n.getX();
+            startZ = n.getZ();
+            dirX = dx;
+            dirZ = dz;
             int tx = n.getBlockX() + dx * steps, tz = n.getBlockZ() + dz * steps, by = n.getBlockY();
             int ty = by;
             var lvl = n.level();
@@ -220,19 +225,25 @@ public final class Actions {
             }
             inner = new Move(tx, ty, tz);
             inner.init(n);
-            sync();
+            sync(n);
         }
 
-        private void sync() {
-            if (inner.error != null) fail(inner.error);
-            else if (inner.result != null) succeed(inner.result);
+        private void sync(NpcEntity n) {
+            if (inner.error != null) {
+                fail(inner.error);
+            } else if (inner.result != null) {
+                // the move only counts if the worker really travelled (about) the requested distance in that direction
+                double moved = (n.getX() - startX) * dirX + (n.getZ() - startZ) * dirZ;
+                if (moved < Math.max(0.5, steps - 1.0)) fail("the move did not happen: moved " + String.format("%.1f", Math.max(0, moved)) + " of " + steps + " blocks " + dir);
+                else succeed(inner.result);
+            }
         }
 
         @Override
         protected void run(NpcEntity n) {
             if (inner == null) return;
             inner.run(n);
-            sync();
+            sync(n);
         }
 
         @Override
@@ -298,7 +309,7 @@ public final class Actions {
                 float sp = s.getDestroySpeed(state);
                 if (sp > best || (sp == best && tool.isEmpty() && s.isCorrectToolForDrops(state))) { best = sp; tool = s; }
             }
-            n.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, tool.isEmpty() ? ItemStack.EMPTY : tool.copyWithCount(1));
+            if (!tool.isEmpty()) n.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, tool.copyWithCount(1)); // bare hands keep whatever was equipped
             boolean ok = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
             double perTick = best / hardness / (ok ? 30.0 : 100.0);
             total = (int) Math.max(3, Math.min(400, Math.ceil(1.0 / Math.max(perTick, 0.0001))));

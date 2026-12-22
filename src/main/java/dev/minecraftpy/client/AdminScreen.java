@@ -107,9 +107,16 @@ public class AdminScreen extends Screen {
     private boolean dockVis() { return dockAnim >= 0.5f; }
     private long animNanos = System.nanoTime();
     private int cardLPref = -1, filesHPref = -1;
-    private boolean resizeL, resizeF, filterFocused, rotDrag;
+    private boolean resizeL, resizeF, filterFocused, rotDrag, zoomDrag;
     private double rotAccum;
     private record HoverInfo(List<String> lines, net.minecraft.world.phys.AABB box) {}
+
+    // right-click (without dragging) pins the hover tooltip so its values can be clicked and copied
+    private HoverInfo pinned, pinCand;
+    private int[] pinBounds; // x, y, w, h
+    private double rightDownX, rightDownY;
+    private int copiedRow = -1;
+    private long copiedAt;
     private HoverInfo hover;
     private String fileFilter = "";
     private int filesY, filesH, filesScroll, removeArm = -1;
@@ -243,6 +250,10 @@ public class AdminScreen extends Screen {
         int key = event.key();
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen key={} focused={} doc={} docsOpen={} follow={} sel={}", key, editorFocused, doc != null, docsOpen, AdminState.followId, ClientData.selected);
+        if (invId >= 0) {
+            if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_E) invId = -1;
+            return true;
+        }
         if (renaming()) {
             if (key == InputConstants.KEY_ESCAPE) { renWorker = -1; renScript = null; }
             else if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) commitRename();
@@ -317,6 +328,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (invId >= 0) return true;
         Doc doc = currentDoc();
         if (dockOpen && x >= dockX && y >= TOP_H) {
             if (y >= conY) { consoleScroll = Math.max(0, consoleScroll + (int) Math.signum(v) * 3); return true; }
@@ -335,10 +347,18 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.isRightMouse()) {
-            if (AdminState.followId < 0 && !inUi(event.x(), event.y())) { rotDrag = true; rotAccum = 0; return true; }
+            if (AdminState.followId < 0 && !inUi(event.x(), event.y())) { rotDrag = true; rotAccum = 0; rightDownX = event.x(); rightDownY = event.y(); pinCand = hover; return true; }
+            return false;
+        }
+        if (event.isMiddleMouse()) {
+            if (AdminState.followId < 0 && invId < 0 && !inUi(event.x(), event.y())) { zoomDrag = true; return true; }
             return false;
         }
         if (!event.isLeftMouse()) return false;
+        if (invId >= 0) {
+            if (!Ui.in(event.x(), event.y(), invPx, invPy, INV_W, INV_H) || Ui.in(event.x(), event.y(), invPx + INV_W - 16, invPy + 3, 12, 12)) invId = -1;
+            return true;
+        }
         filterFocused = false;
         renWorker = -1;
         renScript = null;
@@ -350,6 +370,19 @@ public class AdminScreen extends Screen {
         lastClickTime = now;
         lastClickX = x;
         lastClickY = y;
+        if (grabScrollBar(x, y)) return true;
+        if (pinned != null) {
+            int row = pinnedRow(x, y);
+            if (row >= 0) {
+                String line = pinned.lines().get(row);
+                minecraft.keyboardHandler.setClipboard(copyValue(line));
+                copiedRow = row;
+                copiedAt = System.currentTimeMillis();
+                return true;
+            }
+            if (pinBounds != null && Ui.in(x, y, pinBounds[0], pinBounds[1], pinBounds[2], pinBounds[3])) return true;
+            pinned = null; // a click anywhere else lets go of the tooltip
+        }
 
         for (int i = btns.size() - 1; i >= 0; i--) {
             Btn b = btns.get(i);
@@ -427,6 +460,12 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         Doc doc = currentDoc();
+        if (invId >= 0) return true;
+        if (sbDrag != null) { moveScrollBar(event.y()); return true; }
+        if (zoomDrag) {
+            AdminState.zoom = Math.clamp(AdminState.zoom * (float) Math.pow(1.01, dy), 4f, 40f);
+            return true;
+        }
         if (rotDrag) {
             rotAccum += dx; // every 70 px of horizontal drag turns the camera one 90 degree step (like Q / E)
             while (rotAccum >= 70) { AdminState.targetYaw += 90f; rotAccum -= 70; }
@@ -459,7 +498,15 @@ public class AdminScreen extends Screen {
         resizeW = false;
         resizeL = false;
         resizeF = false;
-        if (event.isRightMouse()) rotDrag = false;
+        if (event.isRightMouse()) {
+            if (rotDrag && Math.hypot(event.x() - rightDownX, event.y() - rightDownY) < 4) {
+                if (pinned != null) pinned = null;
+                else if (pinCand != null) { pinned = pinCand; pinBounds = tipBounds(pinned.lines(), (int) rightDownX, (int) rightDownY, true); }
+            }
+            rotDrag = false;
+        }
+        if (event.isMiddleMouse()) zoomDrag = false;
+        sbDrag = null;
         resizeH = false;
         return super.mouseReleased(event);
     }
@@ -511,7 +558,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public void tick() {
-        if (AdminState.followId >= 0 && !editorFocused && !filterFocused && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
+        if (AdminState.followId >= 0 && invId < 0 && !editorFocused && !filterFocused && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
         syncHands();
         // keep the (spectator) player under the camera so the surrounding chunks stay loaded
         if (++tickCounter % 5 != 0) return;
@@ -562,6 +609,7 @@ public class AdminScreen extends Screen {
         hits.clear();
         tip = null;
         btns.clear();
+        sbars.clear();
         docHits.clear();
         consoleHits.clear();
         for (NpcInfo n : ClientData.npcs) {
@@ -590,9 +638,120 @@ public class AdminScreen extends Screen {
         if (rosterOpen && leftAnim > 0.99f) drawLeftGrip(g);
         if (AdminState.followId < 0) drawCompass(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
-        if (tip == null) drawHoverTip(g);
+        if (invId >= 0) tip = null;
+        if (tip == null && invId < 0) drawHoverTip(g);
         drawTip(g);
+        if (invId >= 0) drawInventory(g);
         super.extractRenderState(g);
+    }
+
+    // ================================================================ worker inventory (read-only)
+
+    private static final int INV_W = 176, INV_H = 134;
+    private int invId = -1, invPx, invPy;
+
+    private void openInventory(int id) {
+        invId = id;
+        editorFocused = false;
+        requestInventory();
+    }
+
+    private void requestInventory() {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "get_inv");
+        o.addProperty("id", invId);
+        AdminState.send(o);
+    }
+
+    private void invSlot(GuiGraphicsExtractor g, int x, int y, ItemStack st, String emptyTip) {
+        g.fill(x, y, x + 18, y + 18, 0xFF8B8B8B);
+        g.fill(x, y, x + 17, y + 1, 0xFF373737);
+        g.fill(x, y, x + 1, y + 17, 0xFF373737);
+        g.fill(x + 1, y + 17, x + 18, y + 18, 0xFFFFFFFF);
+        g.fill(x + 17, y + 1, x + 18, y + 18, 0xFFFFFFFF);
+        if (!st.isEmpty()) {
+            g.item(st, x + 1, y + 1);
+            g.itemDecorations(font, st, x + 1, y + 1);
+        }
+        if (Ui.in(mx, my, x, y, 18, 18)) {
+            g.fill(x + 1, y + 1, x + 17, y + 17, 0x80FFFFFF);
+            if (!st.isEmpty()) g.setTooltipForNextFrame(font, st, mx, my);
+            else if (emptyTip != null) g.setTooltipForNextFrame(font, Component.literal(emptyTip), mx, my);
+        }
+    }
+
+    private void drawInventory(GuiGraphicsExtractor g) {
+        NpcInfo n = null;
+        for (NpcInfo i : ClientData.npcs) if (i.id() == invId) n = i;
+        if (n == null) { invId = -1; return; }
+        if (++invPoll % 6 == 0) requestInventory();
+        ClientData.Inv inv = ClientData.INV.get(invId);
+        g.fill(0, 0, width, height, 0x99000000);
+        invPx = (width - INV_W) / 2;
+        invPy = (height - INV_H) / 2;
+        int px = invPx, py = invPy;
+        g.fill(px - 1, py - 1, px + INV_W + 1, py + INV_H + 1, 0xFF000000);
+        g.fill(px, py, px + INV_W, py + INV_H, 0xFFC6C6C6);
+        g.fill(px, py, px + INV_W - 1, py + 2, 0xFFFFFFFF);
+        g.fill(px, py, px + 2, py + INV_H - 1, 0xFFFFFFFF);
+        g.fill(px + 2, py + INV_H - 2, px + INV_W, py + INV_H, 0xFF555555);
+        g.fill(px + INV_W - 2, py + 2, px + INV_W, py + INV_H, 0xFF555555);
+        g.text(font, n.name() + "'s inventory", px + 8, py + 6, 0xFF404040, false);
+        boolean xh = Ui.in(mx, my, px + INV_W - 16, py + 3, 12, 12);
+        g.text(font, "x", px + INV_W - 13, py + 6, xh ? 0xFFB02020 : 0xFF606060, false);
+        String[] names = {"Head", "Chest", "Legs", "Feet", "Main hand", "Off hand"};
+        for (int i = 0; i < 6; i++) {
+            int sx = px + 8 + i * 18 + (i >= 4 ? 10 : 0);
+            invSlot(g, sx, py + 18, inv != null && i < inv.equip().length ? inv.equip()[i] : ItemStack.EMPTY, names[i]);
+        }
+        int y0 = py + 44;
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < 9; c++) {
+                int idx = r < 3 ? 9 + r * 9 + c : c; // main grid first, hotbar underneath like the player inventory
+                int sy = y0 + r * 18 + (r == 3 ? 4 : 0);
+                invSlot(g, px + 8 + c * 18, sy, inv != null && idx < inv.slots().length ? inv.slots()[idx] : ItemStack.EMPTY, null);
+            }
+        }
+        g.text(font, "Read-only", px + 8, py + INV_H - 12, 0xFF707070, false);
+    }
+
+    private int invPoll;
+
+    // ================================================================ scrollbars
+
+    private record SBar(int x, int y, int h, int th, int range, java.util.function.IntConsumer set) {}
+
+    private final List<SBar> sbars = new ArrayList<>();
+    private SBar sbDrag;
+    private int sbGrab;
+
+    /** Draws a scrollbar thumb and registers it so it can be clicked and dragged. pos is 0..range. */
+    private void scrollBar(GuiGraphicsExtractor g, int x, int y, int h, int th, int range, int pos, java.util.function.IntConsumer set) {
+        int ty = y + (h - th) * Math.max(0, Math.min(range, pos)) / Math.max(1, range);
+        boolean drag = sbDrag != null && sbDrag.x() == x && sbDrag.y() == y;
+        boolean hot = drag || (sbDrag == null && Ui.in(mx, my, x - 4, y, 10, h));
+        Ui.rrect(g, hot ? x - 1 : x, ty, hot ? 4 : 2, th, 1, drag ? Ui.ACCENT : (hot ? 0xFF6A6A7C : 0xFF3A3A48));
+        sbars.add(new SBar(x, y, h, th, range, set));
+    }
+
+    private boolean grabScrollBar(double x, double y) {
+        for (int i = sbars.size() - 1; i >= 0; i--) {
+            SBar b = sbars.get(i);
+            if (x >= b.x() - 4 && x <= b.x() + 6 && y >= b.y() && y <= b.y() + b.h()) {
+                int ty = b.y() + (b.h() - b.th()) * 0 ;
+                sbDrag = b;
+                sbGrab = b.th() / 2;
+                moveScrollBar(y);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void moveScrollBar(double y) {
+        SBar b = sbDrag;
+        double frac = (y - b.y() - sbGrab) / Math.max(1, b.h() - b.th());
+        b.set().accept((int) Math.round(Math.max(0, Math.min(1, frac)) * b.range()));
     }
 
     // ================================================================ files
@@ -684,8 +843,7 @@ public class AdminScreen extends Screen {
         }
         if (list.size() > cap) {
             int th = Math.max(10, (bottom - top) * cap / list.size());
-            int ty = top + (bottom - top - th) * filesScroll / Math.max(1, list.size() - cap);
-            Ui.rrect(g, cx + cw - 5, ty, 2, th, 1, 0xFF3A3A48);
+            scrollBar(g, cx + cw - 5, top, bottom - top, th, list.size() - cap, filesScroll, v -> filesScroll = v);
         }
         g.disableScissor();
     }
@@ -871,8 +1029,9 @@ public class AdminScreen extends Screen {
     /** Casts a ray through the cursor into the world and records the block or entity it hits first. */
     private void pickHover() {
         hover = null;
+        if (pinned != null) { hover = pinned; return; }
         var mc = minecraft;
-        if (mc.level == null || mc.player == null || AdminState.followId >= 0 || dragPan || rotDrag
+        if (mc.level == null || mc.player == null || invId >= 0 || AdminState.followId >= 0 || dragPan || rotDrag
                 || resizeW || resizeH || resizeL || resizeF || inUi(mx, my)) return;
         double[][] ray = AdminState.ray(mx, my, width, height);
         Vec3 o = new Vec3(ray[0][0], ray[0][1], ray[0][2]), d = new Vec3(ray[1][0], ray[1][1], ray[1][2]);
@@ -1002,20 +1161,54 @@ public class AdminScreen extends Screen {
         g.pose().popMatrix();
     }
 
+    /** x, y, w, h of a data tooltip anchored at the given cursor position (pinned ones get one extra hint line). */
+    private int[] tipBounds(List<String> lines, int px, int py, boolean pin) {
+        int w = 0;
+        for (String l : lines) w = Math.max(w, font.width(l));
+        if (pin) w = Math.max(w, font.width("click a line to copy its value"));
+        w += 14;
+        int h = (lines.size() + (pin ? 1 : 0)) * 11 + 8;
+        int x = Math.min(px + 14, width - w - 4), y = py + 16;
+        if (y + h > height - 4) y = Math.max(4, py - h - 8);
+        return new int[]{x, y, w, h};
+    }
+
+    private int pinnedRow(double x, double y) {
+        if (pinned == null || pinBounds == null) return -1;
+        if (x < pinBounds[0] || x > pinBounds[0] + pinBounds[2]) return -1;
+        int i = (int) Math.floor((y - (pinBounds[1] + 4)) / 11);
+        return i >= 0 && i < pinned.lines().size() ? i : -1;
+    }
+
+    /** The part of a tooltip line worth pasting: "pos  1, 2, 3" gives "1, 2, 3", "facing = north" gives "north", ids and calls stay whole. */
+    private static String copyValue(String line) {
+        int k = line.indexOf("  ");
+        if (k > 0) {
+            String v = line.substring(k + 2).strip();
+            int e = v.indexOf("  ");
+            return e > 0 ? v.substring(0, e) : v;
+        }
+        k = line.indexOf(" = ");
+        return k > 0 ? line.substring(k + 3).strip() : line;
+    }
+
     private void drawHoverTip(GuiGraphicsExtractor g) {
         if (hover == null) return;
+        boolean pin = pinned != null && hover == pinned;
         List<String> lines = hover.lines();
-        int w = 0;
-        for (String s : lines) w = Math.max(w, font.width(s));
-        w += 14;
-        int h = lines.size() * 11 + 8;
-        int x = Math.min(mx + 14, width - w - 4), y = my + 16;
-        if (y + h > height - 4) y = Math.max(4, my - h - 8);
-        Ui.rrect(g, x - 1, y - 1, w + 2, h + 2, 5, 0x40FFFFFF);
+        int[] b = pin && pinBounds != null ? pinBounds : tipBounds(lines, mx, my, false);
+        int x = b[0], y = b[1], w = b[2], h = b[3];
+        Ui.rrect(g, x - 1, y - 1, w + 2, h + 2, 5, pin ? Ui.alpha(Ui.ACCENT, 0xB0) : 0x40FFFFFF);
         Ui.rrect(g, x, y, w, h, 4, 0xF2131318);
+        int over = pin ? pinnedRow(mx, my) : -1;
+        boolean fresh = System.currentTimeMillis() - copiedAt < 900;
         for (int i = 0; i < lines.size(); i++) {
+            if (i == copiedRow && fresh && pin) Ui.rrect(g, x + 3, y + 4 + i * 11, w - 6, 11, 3, 0x6034D399);
+            else if (i == over) Ui.rrect(g, x + 3, y + 4 + i * 11, w - 6, 11, 3, 0x30FFFFFF);
             g.text(font, lines.get(i), x + 7, y + 5 + i * 11, i == 0 ? 0xFFFFFFFF : (i == 1 ? Ui.FAINT : Ui.DIM), false);
         }
+        if (pin) g.text(font, fresh && copiedRow >= 0 ? "copied!" : "click a line to copy its value", x + 7, y + 5 + lines.size() * 11,
+                fresh && copiedRow >= 0 ? Ui.GREEN : Ui.FAINT, false);
     }
 
     private void drawTip(GuiGraphicsExtractor g) {
@@ -1173,11 +1366,10 @@ public class AdminScreen extends Screen {
             boolean armed = removeArm == nid && System.currentTimeMillis() - removeArmAt < 2500;
             boolean on = AdminState.followId == nid;
             boolean showBtns = sel || hover || on || armed;
-            // action buttons: [view] [remove], vertically centred, shown on hover / selection
-            int bhh = 18, by2 = y + (h - bhh) / 2;
-            int rmx = x0 + w - 6 - 18, vwx = rmx - 4 - 24;
+            // action buttons: a column of [view] [inventory] [remove], shown on hover / selection
+            int bcw = 22, bch = 14, bcx = x0 + w - 6 - bcw;
             int tx = x0 + 34;
-            int nameW = (showBtns ? vwx - 4 : x0 + w - 6) - tx;
+            int nameW = (showBtns ? bcx - 4 : x0 + w - 6) - tx;
             if (renWorker == nid) drawRenameBox(g, tx - 3, y + 3, nameW + 3, 13);
             else g.text(font, font.plainSubstrByWidth(n.name(), nameW), tx, y + 6, Ui.TEXT, false);
             g.fill(tx, y + 20, tx + 4, y + 24, sc);
@@ -1193,36 +1385,50 @@ public class AdminScreen extends Screen {
                     AdminState.send(ro);
                 }
                 String src = rd != null && rd.name.equals(n.script()) ? rd.editor.lineText(n.line()) : "";
-                Ui.rrect(g, x0 + 6, y + 34, w - 12, 12, 3, 0xFF101015);
+                int stripW = showBtns ? w - 12 - 28 : w - 12;
+                Ui.rrect(g, x0 + 6, y + 34, stripW, 12, 3, 0xFF101015);
                 String ln = n.line() + "  ";
                 g.text(font, ln, x0 + 10, y + 36, Ui.ACCENT, false);
-                g.text(font, font.plainSubstrByWidth(src, w - 24 - font.width(ln)), x0 + 10 + font.width(ln), y + 36, Ui.DIM, false);
+                g.text(font, font.plainSubstrByWidth(src, stripW - 12 - font.width(ln)), x0 + 10 + font.width(ln), y + 36, Ui.DIM, false);
             }
             if (showBtns && my < rosterBottom()) {
-                int cardBg = sel ? 0xFF24242E : (hover ? 0xFF1E1E26 : 0xFF18181F);
-                // view-through-the-worker's-eyes button
-                boolean vh = Ui.in(mx, my, vwx, by2, 24, bhh);
-                Ui.rrect(g, vwx, by2, 24, bhh, 5, on ? Ui.alpha(Ui.ACCENT, 0x55) : (vh ? 0xFF34343F : 0xFF262630));
-                drawEye(g, vwx + 3, by2 + 3, on ? Ui.ACCENT : (vh ? Ui.TEXT : Ui.DIM), on ? 0xFF1A2A3A : (vh ? 0xFF34343F : 0xFF262630));
+                int vy = y + 2, iy = y + 17, ry = y + 32;
+                // view through the worker's eyes
+                boolean vh = Ui.in(mx, my, bcx, vy, bcw, bch);
+                int vbg = on ? Ui.alpha(Ui.ACCENT, 0x55) : (vh ? 0xFF34343F : 0xFF262630);
+                Ui.rrect(g, bcx, vy, bcw, bch, 4, vbg);
+                drawEye(g, bcx + 2, vy + 1, on ? Ui.ACCENT : (vh ? Ui.TEXT : Ui.DIM), on ? 0xFF1A2A3A : vbg);
                 if (vh) tip = on ? "Leave worker view" : "View through this worker's eyes";
-                btns.add(new Btn(vwx, by2, 24, bhh, () -> {
+                btns.add(new Btn(bcx, vy, bcw, bch, () -> {
                     if (AdminState.followId == nid) AdminState.followId = -1;
                     else { AdminState.followId = nid; ClientData.selected = nid; editorFocused = false; }
                 }));
-                // remove button (two clicks)
-                boolean rh = Ui.in(mx, my, rmx, by2, 18, bhh);
-                Ui.rrect(g, rmx, by2, 18, bhh, 5, armed ? Ui.RED : (rh ? 0xFF4A2A30 : 0xFF262630));
+                // inventory (read-only)
+                boolean ih = Ui.in(mx, my, bcx, iy, bcw, bch);
+                Ui.rrect(g, bcx, iy, bcw, bch, 4, ih ? 0xFF34343F : 0xFF262630);
+                int ic = ih ? Ui.TEXT : Ui.DIM;
+                g.fill(bcx + 5, iy + 4, bcx + 17, iy + 5, ic);      // lid
+                g.fill(bcx + 5, iy + 4, bcx + 6, iy + 11, ic);
+                g.fill(bcx + 16, iy + 4, bcx + 17, iy + 11, ic);
+                g.fill(bcx + 5, iy + 10, bcx + 17, iy + 11, ic);
+                g.fill(bcx + 5, iy + 7, bcx + 17, iy + 8, ic);      // seam
+                g.fill(bcx + 10, iy + 6, bcx + 12, iy + 9, ic);     // latch
+                if (ih) tip = "View inventory";
+                btns.add(new Btn(bcx, iy, bcw, bch, () -> openInventory(nid)));
+                // remove (two clicks)
+                boolean rh = Ui.in(mx, my, bcx, ry, bcw, bch);
+                Ui.rrect(g, bcx, ry, bcw, bch, 4, armed ? Ui.RED : (rh ? 0xFF4A2A30 : 0xFF262630));
                 int xc = armed ? 0xFF0C0C10 : (rh ? Ui.RED : Ui.DIM);
                 if (armed) {
-                    g.text(font, "!", rmx + 9 - font.width("!") / 2, by2 + 5, xc, false);
+                    g.text(font, "!", bcx + bcw / 2 - font.width("!") / 2, ry + 3, xc, false);
                 } else {
                     for (int k = 0; k < 6; k++) {
-                        g.fill(rmx + 6 + k, by2 + 6 + k, rmx + 7 + k, by2 + 7 + k, xc);
-                        g.fill(rmx + 6 + k, by2 + 11 - k, rmx + 7 + k, by2 + 12 - k, xc);
+                        g.fill(bcx + 8 + k, ry + 4 + k, bcx + 9 + k, ry + 5 + k, xc);
+                        g.fill(bcx + 8 + k, ry + 9 - k, bcx + 9 + k, ry + 10 - k, xc);
                     }
                 }
                 if (rh) tip = armed ? "Click again to remove" : "Remove worker";
-                btns.add(new Btn(rmx, by2, 18, bhh, () -> {
+                btns.add(new Btn(bcx, ry, bcw, bch, () -> {
                     long now = System.currentTimeMillis();
                     if (removeArm == nid && now - removeArmAt < 2500) {
                         JsonObject ro = new JsonObject();
@@ -1241,8 +1447,7 @@ public class AdminScreen extends Screen {
         g.disableScissor();
         if (list.size() > cap) {
             int th = Math.max(10, (rosterBottom() - rosterTop()) * cap / list.size());
-            int ty = rosterTop() + (rosterBottom() - rosterTop() - th) * rosterScroll / Math.max(1, list.size() - cap);
-            Ui.rrect(g, cx + cw - 5, ty, 2, th, 1, 0xFF3A3A48);
+            scrollBar(g, cx + cw - 5, rosterTop(), rosterBottom() - rosterTop(), th, list.size() - cap, rosterScroll, v -> rosterScroll = v);
         }
     }
 
@@ -1432,8 +1637,7 @@ public class AdminScreen extends Screen {
         g.disableScissor();
         if (total > h) {
             int th = Math.max(14, h * h / total);
-            int ty = y + (h - th) * docsScroll / Math.max(1, total - h);
-            g.fill(x + w - 5, ty, x + w - 1, ty + th, 0xFF3A4560);
+            scrollBar(g, x + w - 5, y, h, th, total - h, docsScroll, v -> docsScroll = v);
         }
     }
 
@@ -1505,8 +1709,8 @@ public class AdminScreen extends Screen {
         g.disableScissor();
         if (rows.size() > cap) {
             int th = Math.max(10, (bottom - top) * cap / rows.size());
-            int ty = top + (bottom - top - th) * (rows.size() - cap - consoleScroll) / Math.max(1, rows.size() - cap);
-            Ui.rrect(g, dockX + dockW - 9, ty, 2, th, 1, 0xFF3A3A48);
+            final int rng = rows.size() - cap;
+            scrollBar(g, dockX + dockW - 9, top, bottom - top, th, rng, rng - consoleScroll, v -> consoleScroll = rng - v);
         }
     }
 

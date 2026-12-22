@@ -73,7 +73,7 @@ Three sample scripts (`hello`, `lumberjack`, `miner`) ship with the mod.
 
 | Area | What it does |
 |---|---|
-| **World** | `WASD` or click-and-drag to pan (Shift = fast), `Q` / `E` or right-click-drag rotate in 90 degree steps, mouse wheel to zoom, click a worker to select it. Hover a block or entity for a white outline and a tooltip with its id, coordinates, block state, its distance from the selected worker (and whether it is within the 6-block reach) and a ready-to-use `mine(x, y, z)` call. The dotted outline marks your unlocked territory. |
+| **World** | `WASD` or click-and-drag to pan (Shift = fast), `Q` / `E` or right-click-drag rotate in 90 degree steps, mouse wheel or middle-click-drag to zoom, click a worker to select it. Hover a block or entity (right-click without dragging pins the tooltip so you can click a line to copy its value) for a white outline and a tooltip with its id, coordinates, block state, its distance from the selected worker (and whether it is within the 6-block reach) and a ready-to-use `mine(x, y, z)` call. The dotted outline marks your unlocked territory. |
 | **Workers (left)** | One card per worker with its status. `+` spawns a worker, the eye icon follows it in first person, `x` removes it (click twice to confirm), `<` collapses the panel to a small tab. Drag the left sidebar's right edge to resize it. |
 | **Files (left, below Workers)** | The saved scripts in `<world>/minecraft_py/scripts` (each world has its own), with a search box to filter them. Click one to open it in the selected worker's editor (current edits are saved first), `+` creates a new script, `x` (on hover, click twice to confirm) deletes one, each worker's own script lives in a `workers` folder (the only scripts that can be run, deleted only by removing the worker), the samples live in `examples`, and any other script is a reference you can `import` from a worker script (for example `import utils` or `from utils import helper`), `v` collapses the panel, and dragging the bar between Workers and Files resizes it. |
 | **Editor (right)** | The script of the selected worker. `>` collapses the whole editor + console dock to a small tab. Drag its left edge to resize the width, and the divider above the console to resize the height. |
@@ -164,6 +164,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `block_at(x, y, z)` | Block id at a position, e.g. `"minecraft:stone"`. |
 | `inventory()` | Everything carried, as `{item: count}`. |
 | `count(item)` | How many of an item the worker carries. |
+| `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 | `health()` | The worker's health (20.0 is full). |
 

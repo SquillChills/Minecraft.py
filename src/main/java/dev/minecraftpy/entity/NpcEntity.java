@@ -169,6 +169,61 @@ public class NpcEntity extends PathfinderMob {
         return out;
     }
 
+    /**
+     * Equips the first carried item matching one of the candidates: armor goes to its armor slot (the previous piece returns to the
+     * inventory), anything else is held in the main hand. Returns the item id, or null if nothing matches.
+     */
+    public String equipItem(java.util.List<net.minecraft.world.item.Item> candidates) {
+        for (net.minecraft.world.item.Item it : candidates) {
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                ItemStack st = inventory.getItem(i);
+                if (st.isEmpty() || !st.is(it)) continue;
+                var eq = st.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+                net.minecraft.world.entity.EquipmentSlot slot = eq != null ? eq.slot() : net.minecraft.world.entity.EquipmentSlot.MAINHAND;
+                if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND) {
+                    setItemSlot(slot, st.copyWithCount(1)); // held; the stack stays in the inventory
+                } else {
+                    ItemStack one = st.split(1);
+                    ItemStack old = getItemBySlot(slot);
+                    setItemSlot(slot, one);
+                    if (!old.isEmpty()) {
+                        ItemStack rest = inventory.addItem(old);
+                        if (!rest.isEmpty() && level() instanceof ServerLevel sl) spawnAtLocation(sl, rest);
+                    }
+                }
+                return BuiltInRegistries.ITEM.getKey(it).toString();
+            }
+        }
+        return null;
+    }
+
+    public com.google.gson.JsonObject inventoryJson() {
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        o.addProperty("t", "inv");
+        o.addProperty("id", getId());
+        com.google.gson.JsonArray slots = new com.google.gson.JsonArray();
+        for (int i = 0; i < inventory.getContainerSize(); i++) slots.add(stackJson(inventory.getItem(i)));
+        o.add("slots", slots);
+        com.google.gson.JsonArray eq = new com.google.gson.JsonArray();
+        for (net.minecraft.world.entity.EquipmentSlot es : new net.minecraft.world.entity.EquipmentSlot[]{
+                net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET,
+                net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.entity.EquipmentSlot.OFFHAND}) {
+            eq.add(stackJson(getItemBySlot(es)));
+        }
+        o.add("equip", eq);
+        return o;
+    }
+
+    private static com.google.gson.JsonElement stackJson(ItemStack s) {
+        if (s.isEmpty()) return com.google.gson.JsonNull.INSTANCE;
+        com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+        a.add(BuiltInRegistries.ITEM.getKey(s.getItem()).toString());
+        a.add(s.getCount());
+        a.add(s.getDamageValue());
+        return a;
+    }
+
     public String inventorySummary() {
         StringBuilder sb = new StringBuilder();
         int shown = 0;

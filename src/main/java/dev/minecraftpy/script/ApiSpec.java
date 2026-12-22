@@ -145,6 +145,8 @@ public final class ApiSpec {
                 "Nearby blocks matching an id (or a pattern like \"*_log\"), nearest first, as a list of (x, y, z). radius defaults to 16 and limit to 32.");
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
+        api("Work", "equip", "item:s", "None", false,
+                "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like find(): equip(\"*_pickaxe\").");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
         api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
                 "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");
