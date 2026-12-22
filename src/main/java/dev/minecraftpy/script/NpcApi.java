@@ -100,9 +100,19 @@ public final class NpcApi {
                 return Actions.posJson(npc);
             case "health":
                 return new JsonPrimitive(npc.getHealth());
-            case "distance":
+            case "distance": {
                 // same measure as the 6-block reach limit of mine() and place(): worker position to the block's centre
-                return new JsonPrimitive(Math.sqrt(npc.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos(a)))));
+                BlockPos target;
+                if (a.has("x") && a.get("x").isJsonPrimitive() && a.get("x").getAsJsonPrimitive().isString()) {
+                    JsonArray hit = find(npc, world, a.get("x").getAsString(), 24, 1);
+                    if (hit.isEmpty()) return JsonNull.INSTANCE;
+                    JsonArray t = hit.get(0).getAsJsonArray();
+                    target = new BlockPos(t.get(0).getAsInt(), t.get(1).getAsInt(), t.get(2).getAsInt());
+                } else {
+                    target = pos(a);
+                }
+                return new JsonPrimitive(Math.sqrt(npc.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target))));
+            }
             case "inventory": {
                 JsonObject o = new JsonObject();
                 for (Map.Entry<String, Integer> e : npc.inventoryCounts().entrySet()) o.addProperty(e.getKey(), e.getValue());

@@ -86,6 +86,12 @@ public final class ApiSpec {
                         else if (v instanceof Double d && !d.isNaN() && !d.isInfinite()) o.addProperty(p.name(), d);
                         else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a number, not " + Interpreter.typeName(v), 0);
                     }
+                    case 'm' -> {
+                        if (v instanceof Long l) o.addProperty(p.name(), l);
+                        else if (v instanceof Double d && !d.isNaN() && !d.isInfinite()) o.addProperty(p.name(), d);
+                        else if (v instanceof String s) o.addProperty(p.name(), s);
+                        else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a number or string, not " + Interpreter.typeName(v), 0);
+                    }
                     case 's' -> {
                         if (v instanceof String s) o.addProperty(p.name(), s);
                         else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a string, not " + Interpreter.typeName(v), 0);
@@ -140,8 +146,8 @@ public final class ApiSpec {
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
-        api("Senses", "distance", "x:n, y:n, z:n", "float", false,
-                "Distance in blocks from the NPC to the centre of the block at (x, y, z). mine() and place() reach up to 6.");
+        api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
+                "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");
         api("Senses", "health", "", "float", false, "The NPC's health (20.0 is full).");
         api("Utility", "say", "msg", "None", false, "Show a message in the console.");
         api("Utility", "wait", "seconds:n?", "None", true, "Pause the script for some seconds (default 1).");

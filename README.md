@@ -75,7 +75,7 @@ Three sample scripts (`hello`, `lumberjack`, `miner`) ship with the mod.
 |---|---|
 | **World** | `WASD` or click-and-drag to pan (Shift = fast), `Q` / `E` rotate 90 degrees, mouse wheel to zoom, click a worker to select it. The dotted outline marks your unlocked territory. |
 | **Workers (left)** | One card per worker with its status. `+` spawns a worker, the eye icon follows it in first person, `x` removes it (click twice to confirm), `<` collapses the panel to a small tab. Drag the left sidebar's right edge to resize it. |
-| **Files (left, below Workers)** | The saved scripts in `config/minecraft_py/scripts`, with a search box to filter them. Click one to open it in the selected worker's editor (current edits are saved first), `+` creates a new script, `x` (on hover, click twice to confirm) deletes one, `v` collapses the panel. |
+| **Files (left, below Workers)** | The saved scripts in `config/minecraft_py/scripts`, with a search box to filter them. Click one to open it in the selected worker's editor (current edits are saved first), `+` creates a new script, `x` (on hover, click twice to confirm) deletes one, `v` collapses the panel, and dragging the bar between Workers and Files resizes it. |
 | **Editor (right)** | The script of the selected worker. `>` collapses the whole editor + console dock to a small tab. Drag its left edge to resize the width, and the divider above the console to resize the height. |
 | **Console (bottom right)** | `print()` output, `say()` messages and errors. Click an error line to jump to that line of code. The `v` button left of the header collapses it so the editor fills the dock. **Halt** toggles whether an `NpcError` stops the script (off by default); when off, failed actions are logged as `[NpcError ignored]` and return `None`, so the script keeps running. |
 
@@ -164,7 +164,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `block_at(x, y, z)` | Block id at a position, e.g. `"minecraft:stone"`. |
 | `inventory()` | Everything carried, as `{item: count}`. |
 | `count(item)` | How many of an item the worker carries. |
-| `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. `mine` and `place` reach up to 6. |
+| `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 | `health()` | The worker's health (20.0 is full). |
 
 ### Utility

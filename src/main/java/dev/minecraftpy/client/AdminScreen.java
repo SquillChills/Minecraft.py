@@ -63,8 +63,8 @@ public class AdminScreen extends Screen {
     private boolean filesOpen = true;
     private float filesAnim = 1f, conAnim = 1f;
     private long animNanos = System.nanoTime();
-    private int cardLPref = -1;
-    private boolean resizeL, filterFocused;
+    private int cardLPref = -1, filesHPref = -1;
+    private boolean resizeL, resizeF, filterFocused;
     private String fileFilter = "";
     private int filesY, filesH, filesScroll, removeArm = -1;
     private long removeArmAt, fileArmAt;
@@ -296,6 +296,7 @@ public class AdminScreen extends Screen {
             }
         }
         // roster
+        if (rosterOpen && filesOpen && filesAnim > 0.99f && x >= M && x < M + cardL && y >= filesY - 6 && y < filesY) { resizeF = true; return true; }
         if (rosterOpen && x >= leftW - M && x < leftW && y >= M && y <= height - M) { resizeL = true; return true; }
         if (dockOpen && x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
         if (dockOpen && consoleOpen && x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
@@ -362,6 +363,7 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         Doc doc = currentDoc();
+        if (resizeF) { filesHPref = (int) (height - M - event.y() - 3); return true; }
         if (resizeL) { cardLPref = (int) (event.x() - M - M / 2); return true; }
         if (resizeW) { dockWPref = (int) (width - M - event.x() - M / 2); return true; }
         if (resizeH) { conHPref = (int) (height - M - event.y() - 3); return true; }
@@ -386,6 +388,7 @@ public class AdminScreen extends Screen {
         dragPan = false;
         resizeW = false;
         resizeL = false;
+        resizeF = false;
         resizeH = false;
         return super.mouseReleased(event);
     }
@@ -470,7 +473,8 @@ public class AdminScreen extends Screen {
         edY = M;
         edH = dockOpen ? conY - 6 - edY : 44;
         hintY = height - M - 20;
-        filesH = 28 + Math.round((Math.max(90, Math.min(180, (int) ((height - M * 2) * 0.32))) - 28) * smooth(filesAnim));
+        int filesOpenH = filesHPref > 0 ? Math.max(70, Math.min(filesHPref, height - M * 2 - 130)) : Math.max(90, Math.min(180, (int) ((height - M * 2) * 0.32)));
+        filesH = 28 + Math.round((filesOpenH - 28) * smooth(filesAnim));
         filesY = height - M - filesH;
         AdminState.centerX = (leftW + dockX - M) / 2f / width;
         AdminState.centerY = (TOP_H + hintY) / 2f / height;
@@ -606,6 +610,10 @@ public class AdminScreen extends Screen {
     private void drawLeftGrip(GuiGraphicsExtractor g) {
         boolean hl = resizeL || Ui.in(mx, my, leftW - M, M, M, height - M * 2);
         Ui.rrect(g, M + cardL + 2, height / 2 - 14, 3, 28, 1, hl ? Ui.ACCENT : 0x55FFFFFF);
+        if (filesOpen && filesAnim > 0.99f) {
+            boolean hf = resizeF || Ui.in(mx, my, M, filesY - 6, cardL, 6);
+            Ui.rrect(g, M + cardL / 2 - 14, filesY - 5, 28, 3, 1, hf ? Ui.ACCENT : 0x55FFFFFF);
+        }
     }
 
 
