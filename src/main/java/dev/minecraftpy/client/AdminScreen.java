@@ -61,6 +61,11 @@ public class AdminScreen extends Screen {
     private boolean dockOpen = true;
     private boolean consoleOpen = true;
     private boolean filesOpen = true;
+    private float filesAnim = 1f, conAnim = 1f;
+    private long animNanos = System.nanoTime();
+    private int cardLPref = -1;
+    private boolean resizeL, filterFocused;
+    private String fileFilter = "";
     private int filesY, filesH, filesScroll, removeArm = -1;
     private long removeArmAt, fileArmAt;
     private String fileArm;
@@ -98,7 +103,7 @@ public class AdminScreen extends Screen {
     /** Tells the window to deliver text input (SDL only sends characters while a text field is "capturing"). */
     @Override
     public boolean isInputCaptured() {
-        return editorFocused && AdminState.followId < 0 && !docsOpen && currentDoc() != null;
+        return filterFocused || (editorFocused && AdminState.followId < 0 && !docsOpen && currentDoc() != null);
     }
 
     @Override
@@ -191,6 +196,11 @@ public class AdminScreen extends Screen {
         int key = event.key();
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen key={} focused={} doc={} docsOpen={} follow={} sel={}", key, editorFocused, doc != null, docsOpen, AdminState.followId, ClientData.selected);
+        if (filterFocused && AdminState.followId < 0) {
+            if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) filterFocused = false;
+            else if (key == InputConstants.KEY_BACKSPACE && !fileFilter.isEmpty()) { fileFilter = fileFilter.substring(0, fileFilter.length() - 1); filesScroll = 0; }
+            return true;
+        }
         if (key == InputConstants.KEY_F1) { docsOpen = !docsOpen; return true; }
         if (AdminState.followId >= 0) {
             if (key == InputConstants.KEY_ESCAPE) AdminState.followId = -1;
@@ -231,6 +241,11 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (filterFocused) {
+            int cp = event.codepoint();
+            if (cp >= 32 && cp != 127 && fileFilter.length() < 30) { fileFilter += new String(Character.toChars(cp)); filesScroll = 0; }
+            return true;
+        }
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen char={} focused={} doc={} docsOpen={}", event.codepoint(), editorFocused, doc != null, docsOpen);
         if (!editorFocused && doc != null && !docsOpen && dockOpen && AdminState.followId < 0 && mx >= dockX && my < conY) editorFocused = true;
@@ -263,6 +278,7 @@ public class AdminScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (AdminState.followId >= 0) return true;
         if (!event.isLeftMouse()) return false;
+        filterFocused = false;
         double x = event.x(), y = event.y();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen click x={} y={} dockX={} conY={} doc={} sel={}", (int) event.x(), (int) event.y(), dockX, conY, currentDoc() != null, ClientData.selected);
         long now = System.currentTimeMillis();
@@ -280,6 +296,7 @@ public class AdminScreen extends Screen {
             }
         }
         // roster
+        if (rosterOpen && x >= leftW - M && x < leftW && y >= M && y <= height - M) { resizeL = true; return true; }
         if (dockOpen && x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
         if (dockOpen && consoleOpen && x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
         NpcInfo clicked = rosterAt(x, y);
@@ -345,6 +362,7 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         Doc doc = currentDoc();
+        if (resizeL) { cardLPref = (int) (event.x() - M - M / 2); return true; }
         if (resizeW) { dockWPref = (int) (width - M - event.x() - M / 2); return true; }
         if (resizeH) { conHPref = (int) (height - M - event.y() - 3); return true; }
         if (dragPan) {
@@ -367,6 +385,7 @@ public class AdminScreen extends Screen {
         if (dragPan && !panMoved) { ClientData.selected = pendingSelect; consoleScroll = 0; }
         dragPan = false;
         resizeW = false;
+        resizeL = false;
         resizeH = false;
         return super.mouseReleased(event);
     }
@@ -375,7 +394,7 @@ public class AdminScreen extends Screen {
         boolean hw = resizeW || Ui.in(mx, my, dockX - M, M, M, height - M * 2);
         boolean hh = resizeH || Ui.in(mx, my, dockX, conY - 6, dockW, 6);
         Ui.rrect(g, dockX - 5, edY + edH / 2 - 14, 3, 28, 1, hw ? Ui.ACCENT : 0x55FFFFFF);
-        if (consoleOpen) Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
+        if (consoleOpen && conAnim > 0.99f) Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
     }
 
     private static String snippet(ApiSpec.Api a) {
@@ -437,7 +456,8 @@ public class AdminScreen extends Screen {
     }
 
     private void layout() {
-        cardL = rosterOpen ? Math.max(130, Math.min(170, (int) (width * 0.16))) : 36;
+        stepAnims();
+        cardL = !rosterOpen ? 36 : (cardLPref > 0 ? Math.max(130, Math.min(cardLPref, Math.max(130, Math.min(320, width - 380)))) : Math.max(130, Math.min(170, (int) (width * 0.16))));
         leftW = cardL + M * 2;
         dockW = dockWPref > 0 ? Math.max(220, Math.min(dockWPref, width - M * 2 - 120 - 36)) : Math.max(260, Math.min(460, (int) (width * 0.40)));
         if (leftW + dockW + M > width - 110) dockW = Math.max(200, width - 110 - leftW - M);
@@ -445,12 +465,12 @@ public class AdminScreen extends Screen {
         dockX = width - M - dockW;
         int bodyH = height - M * 2;
         conH = conHPref > 0 ? Math.max(60, Math.min(conHPref, bodyH - 140)) : Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
-        if (!consoleOpen) conH = 28;
+        conH = 28 + Math.round((conH - 28) * smooth(conAnim));
         conY = height - M - conH;
         edY = M;
         edH = dockOpen ? conY - 6 - edY : 44;
         hintY = height - M - 20;
-        filesH = filesOpen ? Math.max(90, Math.min(180, (int) ((height - M * 2) * 0.32))) : 28;
+        filesH = 28 + Math.round((Math.max(90, Math.min(180, (int) ((height - M * 2) * 0.32))) - 28) * smooth(filesAnim));
         filesY = height - M - filesH;
         AdminState.centerX = (leftW + dockX - M) / 2f / width;
         AdminState.centerY = (TOP_H + hintY) / 2f / height;
@@ -489,6 +509,7 @@ public class AdminScreen extends Screen {
         if (dockOpen) drawConsole(g, sel);
         if (!optSynced) { optSynced = true; sendOptions(); }
         if (dockOpen) drawGrips(g);
+        if (rosterOpen) drawLeftGrip(g);
         drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
         drawTip(g);
@@ -503,16 +524,42 @@ public class AdminScreen extends Screen {
         g.text(font, "Files", cx + 12, cy + 10, Ui.TEXT, false);
         button(g, cx + cw - 30, cy + 6, 22, 16, filesOpen ? "v" : "^", Ui.DIM, false, true, () -> filesOpen = !filesOpen);
         if (Ui.in(mx, my, cx + cw - 30, cy + 6, 22, 16)) tip = filesOpen ? "Collapse files" : "Expand files";
-        if (!filesOpen) return;
+        if (filesAnim <= 0.001f) return;
         button(g, cx + cw - 56, cy + 6, 22, 16, "+", Ui.GREEN, true, true, this::newFile);
         if (Ui.in(mx, my, cx + cw - 56, cy + 6, 22, 16)) tip = "New script";
-        int top = cy + 28, bottom = cy + ch - 6, rh = 16;
-        List<String> list = ClientData.scripts;
+        if (ch < 46) return;
+        int bottom = cy + ch - 6;
+        g.enableScissor(cx + 2, cy + 24, cx + cw - 2, cy + ch - 3);
+
+        // search box
+        int sx = cx + 8, sy = cy + 26, sw = cw - 16, sh = 14;
+        if (filterFocused) Ui.rrect(g, sx - 1, sy - 1, sw + 2, sh + 2, 5, Ui.ACCENT);
+        Ui.rrect(g, sx, sy, sw, sh, 4, filterFocused ? 0xFF14141A : 0xFF18181F);
+        boolean hasText = !fileFilter.isEmpty();
+        String shown = fileFilter;
+        while (shown.length() > 1 && font.width(shown) > sw - 24) shown = shown.substring(1);
+        if (hasText || filterFocused) g.text(font, shown, sx + 5, sy + 3, Ui.TEXT, false);
+        else g.text(font, "Search...", sx + 5, sy + 3, Ui.FAINT, false);
+        if (filterFocused && (System.currentTimeMillis() / 500) % 2 == 0) g.fill(sx + 5 + font.width(shown), sy + 2, sx + 6 + font.width(shown), sy + sh - 2, Ui.TEXT);
+        if (sy + sh <= cy + ch - 3) {
+            if (hasText) {
+                boolean xh = Ui.in(mx, my, sx + sw - 13, sy + 1, 12, sh - 2);
+                g.text(font, "x", sx + sw - 10, sy + 3, xh ? Ui.RED : Ui.FAINT, false);
+                btns.add(new Btn(sx + sw - 13, sy + 1, 12, sh - 2, () -> { fileFilter = ""; filesScroll = 0; }));
+                if (xh) tip = "Clear search";
+            }
+            btns.add(new Btn(sx, sy, hasText ? sw - 13 : sw, sh, () -> { filterFocused = true; editorFocused = false; }));
+        }
+
+        // file list (filtered)
+        int top = cy + 46, rh = 16;
+        List<String> list = new ArrayList<>();
+        String q = fileFilter.toLowerCase();
+        for (String s : ClientData.scripts) if (q.isEmpty() || s.toLowerCase().contains(q)) list.add(s);
         int cap = Math.max(1, (bottom - top) / rh);
         filesScroll = Math.max(0, Math.min(filesScroll, Math.max(0, list.size() - cap)));
-        if (list.isEmpty()) g.text(font, "No scripts yet", cx + 12, top + 2, Ui.DIM, false);
+        if (list.isEmpty()) g.text(font, ClientData.scripts.isEmpty() ? "No scripts yet" : "No matches", cx + 12, top + 2, Ui.DIM, false);
         Doc cur = currentDoc();
-        g.enableScissor(cx, top, cx + cw, bottom);
         int y = top;
         for (int i = filesScroll; i < Math.min(list.size(), filesScroll + cap); i++, y += rh) {
             String name = list.get(i);
@@ -522,6 +569,8 @@ public class AdminScreen extends Screen {
             else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
             g.text(font, font.plainSubstrByWidth(name + ".py", cw - 40), cx + 12, y + 4, active ? Ui.TEXT : Ui.DIM, false);
             boolean armedDel = name.equals(fileArm) && System.currentTimeMillis() - fileArmAt < 2500;
+            if (hover && tip == null) tip = "Open in the selected worker's editor";
+            if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
             if ((hover || armedDel) && y + rh <= bottom) {
                 int rx = cx + cw - 20, ry = y + 2;
                 boolean xh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < bottom;
@@ -531,16 +580,34 @@ public class AdminScreen extends Screen {
                 if (xh) tip = armedDel ? "Click again to delete" : "Delete script";
                 btns.add(new Btn(rx - 1, ry - 1, 13, 13, () -> deleteFile(name)));
             }
-            if (hover && tip == null) tip = "Open in the selected worker's editor";
-            if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
         }
-        g.disableScissor();
         if (list.size() > cap) {
             int th = Math.max(10, (bottom - top) * cap / list.size());
             int ty = top + (bottom - top - th) * filesScroll / Math.max(1, list.size() - cap);
             Ui.rrect(g, cx + cw - 5, ty, 2, th, 1, 0xFF3A3A48);
         }
+        g.disableScissor();
     }
+
+    /** Smooth 0..1 easing for the panel open/close animations. */
+    private static float smooth(float a) { return a * a * (3 - 2 * a); }
+
+    private static float approach(float v, float t, float s) { return v < t ? Math.min(t, v + s) : Math.max(t, v - s); }
+
+    private void stepAnims() {
+        long now = System.nanoTime();
+        float dt = Math.min(0.05f, (now - animNanos) / 1e9f);
+        animNanos = now;
+        float step = dt / 0.18f;
+        filesAnim = approach(filesAnim, filesOpen ? 1f : 0f, step);
+        conAnim = approach(conAnim, consoleOpen ? 1f : 0f, step);
+    }
+
+    private void drawLeftGrip(GuiGraphicsExtractor g) {
+        boolean hl = resizeL || Ui.in(mx, my, leftW - M, M, M, height - M * 2);
+        Ui.rrect(g, M + cardL + 2, height / 2 - 14, 3, 28, 1, hl ? Ui.ACCENT : 0x55FFFFFF);
+    }
+
 
     /** Two clicks within 2.5 s delete a script file (the first click only arms the button). */
     private void deleteFile(String name) {
@@ -1111,7 +1178,7 @@ public class AdminScreen extends Screen {
             if (log != null) log.clear();
             consoleScroll = 0;
         });
-        if (!consoleOpen) return;
+        if (conH < 44) return;
         int top = conY + 28, bottom = conY + conH - 8;
         int tx = dockX + 14;
         int inner = dockW - 30;
