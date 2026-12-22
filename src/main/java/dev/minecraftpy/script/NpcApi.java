@@ -134,7 +134,7 @@ public final class NpcApi {
                 String id = s(a, "item");
                 return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));
             }
-            case "get_cost":
+            case "cost":
                 return Crafting.getCost(npc, items(s(a, "item")), s(a, "item"));
             case "say":
                 npc.setSay(s(a, "msg"));
@@ -152,6 +152,10 @@ public final class NpcApi {
                 if (!world.hasChunk(x >> 4, z >> 4)) throw new ApiException("that area is not loaded");
                 return new JsonPrimitive(world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z));
             }
+            case "find_entities":
+                return findEntities(npc, world, has(a, "type") ? s(a, "type") : "",
+                        Math.max(1, Math.min(24, has(a, "radius") ? i(a, "radius") : 16)),
+                        Math.max(1, Math.min(256, has(a, "limit") ? i(a, "limit") : 32)));
             case "find":
                 return find(npc, world, s(a, "block"),
                         Math.max(1, Math.min(24, has(a, "radius") ? i(a, "radius") : 16)),
@@ -159,6 +163,32 @@ public final class NpcApi {
             default:
                 throw new ApiException("unknown command '" + op + "'");
         }
+    }
+
+    private static JsonArray findEntities(NpcEntity npc, ServerLevel world, String query, int radius, int limit) {
+        boolean pattern = query.contains("*");
+        String needle = pattern ? query.replace("*", "") : (query.isEmpty() || query.contains(":") ? query : "minecraft:" + query);
+        List<net.minecraft.world.entity.Entity> found = new ArrayList<>();
+        for (net.minecraft.world.entity.Entity e : world.getEntities(npc, npc.getBoundingBox().inflate(radius))) {
+            if (e.isRemoved() || e.distanceToSqr(npc) > (double) radius * radius) continue;
+            if (!ChunkLock.isUnlocked(e.getX(), e.getZ())) continue;
+            String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            if (!query.isEmpty() && !(pattern ? id.contains(needle) : id.equals(needle))) continue;
+            found.add(e);
+        }
+        found.sort(Comparator.comparingDouble(e -> e.distanceToSqr(npc)));
+        JsonArray out = new JsonArray();
+        for (net.minecraft.world.entity.Entity e : found) {
+            if (out.size() >= limit) break;
+            JsonObject o = new JsonObject();
+            o.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+            o.addProperty("x", e.getX());
+            o.addProperty("y", e.getY());
+            o.addProperty("z", e.getZ());
+            o.addProperty("distance", Math.sqrt(e.distanceToSqr(npc)));
+            out.add(o);
+        }
+        return out;
     }
 
     private static JsonArray find(NpcEntity npc, ServerLevel world, String query, int radius, int limit) {

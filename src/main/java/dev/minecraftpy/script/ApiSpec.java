@@ -130,7 +130,7 @@ public final class ApiSpec {
                 "Break the block at (x, y, z) (must be within 6 blocks). Drops go to the inventory. Returns {item: count}.");
         api("Work", "craft", "item:s, times:n?", "dict", true,
                 "Craft an item from the inventory (times batches, default 1). item may contain * like find(): craft(\"*_wood\", 4) makes the first matching item the NPC has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns {item: count made}."); 
-        api("Work", "get_cost", "item:s", "dict", false,
+        api("Work", "cost", "item:s", "dict", false,
                 "The materials one craft of item costs, as {item: count} (item may contain * like craft). Any matching variant (e.g. any planks) is accepted by craft().");
         api("Work", "place", "x:n, y:n, z:n, item:s", "None", true,
                 "Place a block from the inventory at (x, y, z) (within 6 blocks).");
@@ -143,6 +143,8 @@ public final class ApiSpec {
                 "Take items out of the chest at (x, y, z). Returns how many moved.");
         api("Senses", "find", "block:s, radius:n?, limit:n?", "list", false,
                 "Nearby blocks matching an id (or a pattern like \"*_log\"), nearest first, as a list of (x, y, z). radius defaults to 16 and limit to 32.");
+        api("Senses", "find_entities", "type:s?, radius:n?, limit:n?", "list", false,
+                "Nearby entities (excluding this worker) whose id matches type (or a pattern like \"*zombie*\"; omit for all), nearest first, as a list of dicts {type, x, y, z, distance}. radius defaults to 16 (max 24) and limit to 32.");
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
         api("Work", "skin", "name:s", "None", false,

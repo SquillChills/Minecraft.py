@@ -42,7 +42,7 @@ final class SelfTest {
             "        print('move', d, move(d))",
             "    except NpcError as e:",
             "        print('move failed', d, e)",
-            "print('cost', get_cost('crafting_table'), get_cost('wooden_pickaxe'))",
+            "print('cost', cost('crafting_table'), cost('wooden_pickaxe'))",
             "print('planks', craft('oak_planks'))",
             "print('table', craft('crafting_table'))",
             "try:",

@@ -185,7 +185,7 @@ public final class Crafting {
             if (chosen == null) {
                 if (!anyRecipe) fail(candidates.size() == 1 ? id(candidates.get(0)) + " cannot be crafted" : "nothing matching '" + label + "' can be crafted");
                 else if (blockedByBench && allNeedBench) fail(label + " needs a crafting table within reach (6 blocks)");
-                else fail("not enough materials for " + label + " - see get_cost()");
+                else fail("not enough materials for " + label + " - see cost()");
             }
         }
 

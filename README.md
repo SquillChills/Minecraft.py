@@ -152,7 +152,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `mine(x, y, z)` | Break a block within 6 blocks (needs line of sight). Uses the best tool in the inventory. Returns `{item: count}`. |
 | `place(x, y, z, item)` | Place a block from the inventory within 6 blocks. |
 | `craft(item, times=1)` | Craft from the inventory. `item` may contain `*` like `find()`: `craft("*_wood", 4)` crafts the first matching item the worker has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
-| `get_cost(item)` | Materials one craft needs, as `{item: count}`. Accepts the same `*` wildcards as `craft`. |
+| `cost(item)` | Materials one craft needs, as `{item: count}`. Accepts the same `*` wildcards as `craft`. |
 | `deposit(x, y, z, item=None, count=None)` | Put items into the chest at a position (everything if `item` is omitted). Returns how many moved. |
 | `withdraw(x, y, z, item, count=None)` | Take items out of a chest. Returns how many moved. |
 
@@ -166,6 +166,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `count(item)` | How many of an item the worker carries. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
 | `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
+| `find_entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 | `health()` | The worker's health (20.0 is full). |
 

@@ -310,13 +310,24 @@ public final class ScriptSession implements Interpreter.Host {
                 JsonObject o = e.getAsJsonObject();
                 return tuple(o.get("x").getAsLong(), o.get("y").getAsLong(), o.get("z").getAsLong());
             }
-            case "mine", "inventory", "craft", "get_cost" -> {
+            case "mine", "inventory", "craft", "cost" -> {
                 Map<Object, Object> m = new LinkedHashMap<>();
                 for (var en : e.getAsJsonObject().entrySet()) m.put(en.getKey(), en.getValue().getAsLong());
                 return m;
             }
             case "deposit", "withdraw" -> {
                 return e.getAsJsonObject().get("moved").getAsLong();
+            }
+            case "find_entities" -> {
+                List<Object> l = new ArrayList<>();
+                for (JsonElement p : (JsonArray) e) {
+                    JsonObject o = p.getAsJsonObject();
+                    Map<Object, Object> m = new LinkedHashMap<>();
+                    m.put("type", o.get("type").getAsString());
+                    for (String k : new String[]{"x", "y", "z", "distance"}) m.put(k, o.get(k).getAsDouble());
+                    l.add(m);
+                }
+                return l;
             }
             case "find" -> {
                 List<Object> l = new ArrayList<>();
