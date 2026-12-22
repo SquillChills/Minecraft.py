@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "pyadmin",
+  "version": "${version}",
+  "name": "PyAdmin",
+  "description": "Be the server admin: view the world isometrically and program NPC workers (miners, lumberjacks...) in a Python-like language.",
+  "authors": ["PyAdmin"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.pyadmin.PyAdminMod"],
+    "client": ["dev.pyadmin.client.PyAdminClient"]
+  },
+  "mixins": [
+    "pyadmin.mixins.json",
+    { "config": "pyadmin.client.mixins.json", "environment": "client" }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

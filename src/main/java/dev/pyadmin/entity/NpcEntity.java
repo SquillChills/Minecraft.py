@@ -1,0 +1,209 @@
+package dev.pyadmin.entity;
+
+import com.google.gson.JsonObject;
+import dev.pyadmin.ChunkLock;
+import dev.pyadmin.script.NpcAction;
+import dev.pyadmin.script.ScriptSession;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** A worker NPC. It has no AI of its own: a Python script drives it through {@link NpcAction}s. */
+public class NpcEntity extends PathfinderMob {
+    /** Every loaded NPC on the server. */
+    public static final Set<NpcEntity> REGISTRY = Collections.newSetFromMap(new ConcurrentHashMap<>());
+
+    public final SimpleContainer inventory = new SimpleContainer(36);
+    private String scriptName = "";
+
+    private record Pending(NpcAction action, Consumer<NpcAction> done) {}
+    private Pending pending;
+
+    public NpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
+        super(type, level);
+    }
+
+    public static AttributeSupplier.Builder createNpcAttributes() {
+        return PathfinderMob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 20.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.3)
+                .add(Attributes.FOLLOW_RANGE, 48.0);
+    }
+
+    @Override
+    protected void registerGoals() {
+        this.goalSelector.addGoal(0, new FloatGoal(this));
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distanceSqr) {
+        return false;
+    }
+
+    // ---------------------------------------------------------------- naming
+
+    public void setNpcName(String name) {
+        setCustomName(Component.literal(name));
+        setCustomNameVisible(true);
+        if (scriptName.isEmpty()) scriptName = name.toLowerCase();
+    }
+
+    public String getNpcName() {
+        return getName().getString();
+    }
+
+    public String getScriptName() {
+        return scriptName;
+    }
+
+    public void setScriptName(String name) {
+        this.scriptName = name;
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    /** Starts a timed action. The callback runs on the server thread when it finishes (not if it is cancelled). */
+    public boolean runAction(NpcAction action, Consumer<NpcAction> done) {
+        if (pending != null) return false;
+        pending = new Pending(action, done);
+        return true;
+    }
+
+    private int errLine;
+    private String errMsg = "";
+
+    public void setError(int line, String msg) { errLine = line; errMsg = msg; }
+
+    public void clearError() { errLine = 0; errMsg = ""; }
+
+    public void cancelAction() {
+        if (pending != null) {
+            pending.action().cancel(this);
+            pending = null;
+        }
+        getNavigation().stop();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide()) return;
+        if (pending != null) {
+            Pending p = pending;
+            boolean done;
+            try {
+                done = p.action().step(this);
+            } catch (Exception e) {
+                p.action().error = "internal error: " + e;
+                done = true;
+            }
+            if (done) {
+                pending = null;
+                p.done().accept(p.action());
+            }
+        }
+        if (ChunkLock.active() && tickCount % 5 == 0 && !ChunkLock.isUnlocked(getX(), getZ())) {
+            Vec3 back = ChunkLock.clamp(position(), 1.0);
+            cancelAction();
+            teleportTo(back.x, back.y, back.z);
+        }
+        ScriptSession.tickFor(this);
+    }
+
+    public boolean canReach(BlockPos pos) {
+        return distanceToSqr(Vec3.atCenterOf(pos)) <= 36.0;
+    }
+
+    // ---------------------------------------------------------------- inventory
+
+    public Map<String, Integer> inventoryCounts() {
+        Map<String, Integer> out = new TreeMap<>();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack s = inventory.getItem(i);
+            if (!s.isEmpty()) out.merge(BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), s.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
+    public String inventorySummary() {
+        StringBuilder sb = new StringBuilder();
+        int shown = 0;
+        for (var e : inventoryCounts().entrySet()) {
+            if (shown++ == 6) {
+                sb.append(", ...");
+                break;
+            }
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(e.getKey().replace("minecraft:", "")).append(" x").append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    @Override
+    protected void dropEquipment(ServerLevel level) {
+        super.dropEquipment(level);
+        Containers.dropContents(level, blockPosition(), inventory);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        ScriptSession.stopFor(this, "NPC died");
+        super.die(source);
+    }
+
+    // ---------------------------------------------------------------- persistence
+
+    @Override
+    protected void addAdditionalSaveData(ValueOutput out) {
+        super.addAdditionalSaveData(out);
+        inventory.storeAsItemList(out.list("PyInv", ItemStack.OPTIONAL_CODEC));
+        out.putString("PyScript", scriptName);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput in) {
+        super.readAdditionalSaveData(in);
+        inventory.fromItemList(in.listOrEmpty("PyInv", ItemStack.OPTIONAL_CODEC));
+        scriptName = in.getStringOr("PyScript", "");
+    }
+
+    public JsonObject toJson() {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", getId());
+        o.addProperty("name", getNpcName());
+        o.addProperty("script", scriptName);
+        ScriptSession s = ScriptSession.of(this);
+        o.addProperty("running", s != null && ScriptSession.isRunning(this));
+        o.addProperty("line", s != null ? s.currentLine() : 0);
+        o.addProperty("activity", s != null ? s.activity() : "");
+        o.addProperty("err", errMsg);
+        o.addProperty("errLine", errLine);
+        o.addProperty("hp", getHealth());
+        o.addProperty("inv", inventorySummary());
+        o.addProperty("x", getX());
+        o.addProperty("y", getY());
+        o.addProperty("z", getZ());
+        return o;
+    }
+}
