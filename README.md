@@ -1,105 +1,222 @@
-# Minecraft.py - Minecraft as a programming game
+# Minecraft.py
 
-You are the **server admin**. You never control a character: you look at the world from an isometric camera and
-**program NPC workers** (miners, lumberjacks, ...) with a Python-like language, in the spirit of *The Farmer Was Replaced*.
+**Minecraft as a programming game.** You are the server admin: you never control a character. You watch the world from
+an isometric camera and **write scripts that drive NPC workers** (lumberjacks, miners, builders, ...) in a Python-like
+language, in the spirit of [*The Farmer Was Replaced*](https://store.steampowered.com/app/2060160/The_Farmer_Was_Replaced/).
 
-* Minecraft **26.4.1**, Fabric Loader >= 0.20.1, Fabric API 0.170.0+26.4.1, Java 25
-* **No Python needed.** Scripts are written in Minecraft.py's own Python-*like* language, implemented in Java inside the mod
-  (`dev.minecraftpy.lang`). It looks and feels like Python (indentation, `def`, `for`, `try/except`, f-strings, lists, dicts...)
-  but is not Python.
+![Minecraft](https://img.shields.io/badge/Minecraft-26.4.1-62b47a)
+![Loader](https://img.shields.io/badge/Fabric-0.20.1%2B-dbd0b4)
+![Java](https://img.shields.io/badge/Java-25-orange)
+![Status](https://img.shields.io/badge/status-alpha-yellow)
 
-## Developer game mode
+> **Alpha software.** Expect rough edges, missing features and breaking changes between releases.
 
-On the *Create New World* screen, **Game Mode** has a fourth option: **Developer**. A Developer world:
+## Highlights
 
-* starts straight in the admin view (no key press),
-* shows the coding UI at once: worker roster (left), code editor + console + API docs (right), the world in between,
-* has **only one unlocked chunk** (the one you spawn in). Only unlocked chunks are sent to your client - so only they are
-  rendered - and workers can only move, mine, place and look inside them. (`minecraft_py_chunks.json` in the world folder stores
-  the unlocked set; `ChunkLock.unlock(cx, cz)` is the hook the future **unlock tree** will call.)
+- **A full in-game IDE.** Code editor with syntax highlighting, autocomplete with signatures, live error checking, a
+  console and an API reference, all docked around the world view.
+- **Its own scripting language.** Python-*like* (indentation, `def`, `for`, `try/except`, f-strings, lists, dicts,
+  comprehensions...), implemented in Java inside the mod. **No Python install needed** and nothing is ever shelled out.
+- **Isometric admin camera.** Pan, rotate and zoom over your world. Workers that end up behind terrain show up as a
+  black silhouette so you never lose track of them.
+- **Real workers, real rules.** Workers start with no tools, mine with the best tool they carry, need line of sight to
+  break a block, and craft from their own inventory.
+- **Safe by design.** Scripts run in small slices per tick, so even `while True:` never freezes the game.
+- **Chunk locking.** Developer worlds start with a single unlocked chunk, each chunk with its own biome. More territory
+  is meant to be earned through an upcoming unlock tree.
+- **Worker's-eye view.** Follow any worker in first person and watch your script work.
+
+## Requirements
+
+| | |
+|---|---|
+| Minecraft | **26.4.1** |
+| Fabric Loader | 0.20.1 or newer |
+| Fabric API | 0.170.0+26.4.1 or newer |
+| Java | **25** |
+
+[Sodium](https://modrinth.com/mod/sodium) is supported (the mod adjusts a couple of its culling options while the admin
+view is open and restores them afterwards).
+
+## Installation
+
+1. Install Minecraft 26.4.1 with Fabric Loader and Fabric API (for example as a [Prism Launcher](https://prismlauncher.org/)
+   instance).
+2. Download `minecraft-py-<version>.jar` from the [Releases](https://github.com/SquillChills/Minecraft.py/releases)
+   page. Use the plain jar, not the `-sources` or `-dev` jars.
+3. Drop it into the instance's `mods` folder and launch the game.
+
+## Getting started
+
+1. On the **Create New World** screen, set **Game Mode** to **Developer**.
+2. You spawn straight into the admin view. Press **N** (or the `+` button in the Workers panel) to spawn a worker.
+3. Write a script in the editor and press **Ctrl+Enter** to save and run it. Output and errors appear in the console.
 
 Outside Developer worlds the mod still works: press **K** to toggle the admin view.
 
+### Your first script
+
+```python
+x, y, z = pos()
+say(f"Starting at {x}, {y}, {z}")
+
+logs = find("*_log", radius=20, limit=1)
+if logs:
+    lx, ly, lz = logs[0]
+    goto(lx, ly, lz)
+    print("mined:", mine(lx, ly, lz))
+```
+
+Three sample scripts (`hello`, `lumberjack`, `miner`) ship with the mod.
+
 ## The interface
 
-* **World** - `WASD` or click-and-drag pan (Shift = fast), `Q/E` rotate 90 degrees, mouse wheel zoom,
-  click a worker to select it. The dotted outline is your unlocked territory.
-* **Roster (left)** - one card per worker: status (IDLE / RUNNING / WALKING / MINING / ERROR), health, inventory.
-  `+ SPAWN WORKER` (or `N`) creates one at the centre marker.
-* **Editor (right)** - syntax colouring, line numbers, mouse + keyboard selection, undo/redo, auto-indent, auto-closing
-  brackets and quotes, **autocomplete with signatures** (`npc.` shows the whole API), parameter hints while typing a call,
-  live syntax errors, and the **currently executing line highlighted** while a script runs.
+| Area | What it does |
+|---|---|
+| **World** | `WASD` or click-and-drag to pan (Shift = fast), `Q` / `E` rotate 90 degrees, mouse wheel to zoom, click a worker to select it. The dotted outline marks your unlocked territory. |
+| **Workers (left)** | One card per worker with its status. `+` spawns a worker, the eye icon follows it in first person, `<` collapses the panel to a small tab. |
+| **Editor (right)** | The script of the selected worker. `>` collapses the whole editor + console dock to a small tab. Drag its left edge to resize the width, and the divider above the console to resize the height. |
+| **Console (bottom right)** | `print()` output, `say()` messages and errors. Click an error line to jump to that line of code. |
 
-  | Key | Action |
-  |---|---|
-  | `Ctrl+Enter` / `F5` | save + run |
-  | `Shift+F5` | stop |
-  | `Ctrl+S` | save |
-  | `Ctrl+Space` | autocomplete |
-  | `Ctrl+/` | comment / uncomment |
-  | `Ctrl+D` | duplicate line |
-  | `Alt+Up/Down` | move line |
-  | `Tab` / `Shift+Tab` | indent / dedent |
-  | `Ctrl+Z` / `Ctrl+Y` | undo / redo |
-  | `F1` | API reference (click an entry to insert it) |
-  | `Esc` | leave the editor, then open the pause menu |
+### Editor shortcuts
 
-* **Console (bottom right)** - `print()` output, `say()` messages and errors. Click an error line to jump to the code.
+| Key | Action |
+|---|---|
+| `Ctrl+Enter` / `F5` | Save and run |
+| `Shift+F5` | Stop |
+| `Ctrl+S` | Save |
+| `Ctrl+Space` | Autocomplete |
+| `Ctrl+/` | Comment / uncomment |
+| `Ctrl+D` | Duplicate line |
+| `Alt+Up` / `Alt+Down` | Move line |
+| `Tab` / `Shift+Tab` | Indent / dedent |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `F1` | API reference (click an entry to insert it) |
+| `Esc` | Leave the editor, then open the pause menu |
+
+Autocomplete also completes item and block ids for parameters named `item` and `block`, and the line a script is
+currently executing is highlighted in the editor. Scripts are plain files in `config/minecraft_py/scripts/*.py`, so you
+can edit them in any external editor too.
 
 ## The language
 
 ```python
-x, y, z = npc.pos()
-for i in range(1, 25):
+def chop(x, y, z):
     try:
-        npc.mine(x + i, y, z)
-        goto(x + i, y, z)
+        goto(x, y, z)
+        return mine(x, y, z)
     except NpcError as e:
-        print("stuck:", e)
-        break
-print(f"done, carrying {npc.inventory()}")
+        print(f"stuck at {x},{y},{z}: {e}")
+        return {}
+
+total = {}
+for x, y, z in find("*_log", radius=16):
+    for item, n in chop(x, y, z).items():
+        total[item] = total.get(item, 0) + n
+print("collected:", total)
 ```
 
-Supported: `int float str bool None`, lists, tuples, dicts, slicing, `+ - * / // % **`, comparisons (chained), `and or not`,
-`in`, `is`, `if/elif/else`, `while`, `for` (with tuple unpacking), `break/continue/pass`, `def` (defaults, keyword args,
-closures, `global`), `lambda`, list comprehensions and generator arguments, `try/except [Type] [as e]/finally`, `raise`,
-f-strings (`{x:.2f}`), `%` formatting, `str.format`, `import math` / `import random`, and the usual builtins
-(`print len range str int float abs min max sum round sorted list tuple dict enumerate zip ...`) plus list/dict/str methods.
-Not supported (yet): classes, sets, `*args/**kwargs`, `with`, `yield`, `del`, `nonlocal`.
+**Supported:** `int float str bool None`, lists, tuples, dicts, slicing, `+ - * / // % **`, chained comparisons,
+`and or not`, `in`, `is`, `if/elif/else`, `while`, `for` (with tuple unpacking), `break/continue/pass`, `def` (default
+and keyword arguments, closures, `global`), `lambda`, list comprehensions and generator arguments,
+`try/except [Type] [as e]/finally`, `raise`, f-strings (`{x:.2f}`), `%` formatting, `str.format`, `import math` /
+`import random`, the usual builtins (`print len range str int float abs min max sum round sorted list tuple dict
+enumerate zip ...`) and list / dict / string methods.
 
-Scripts never freeze the game: they run in slices of 600 steps per tick, so even `while True:` is safe (the step budget is
-the knob a future upgrade can raise). Every NPC action runs on the server thread; `NpcError` is raised when one fails.
+**Not supported (yet):** classes, sets, `*args` / `**kwargs`, `with`, `yield`, `del`, `nonlocal`.
 
-### NPC API (also shown in the in-game docs, `F1`)
+Every worker action runs on the server thread and raises `NpcError` when it fails, so wrap risky calls in
+`try/except NpcError`.
 
-| Call | Returns |
+## Worker API
+
+The same reference is available in game with **F1**. Calls are available as bare names (`goto(...)`); the older `npc.`
+prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple: `goto(pos())`.
+
+### Movement
+
+| Call | Description |
 |---|---|
-| `goto(x, y, z)` | final `(x, y, z)` |
-| `npc.pos()` / `npc.surface_y(x, z)` | `(x, y, z)` / `int` |
-| `npc.mine(x, y, z)` | `{item: count}` |
-| `npc.place(x, y, z, item)` | `None` |
-| `npc.deposit(x, y, z, item=None, count=None)` / `npc.withdraw(x, y, z, item, count=None)` | items moved |
-| `npc.find(block, radius=16, limit=32)` | `[(x, y, z), ...]` nearest first (`"*_ore"` patterns work) |
-| `npc.block_at(x, y, z)` / `npc.inventory()` / `npc.count(item)` / `npc.health()` | `str` / `dict` / `int` / `float` |
-| `npc.say(msg)` / `npc.wait(seconds=1)` | `None` |
+| `goto(x, y, z)` | Walk to a block. Returns the position reached. Raises `NpcError` if there is no path or the target is locked. |
+| `move(direction, steps=1)` | Walk in a direction: `move(North)`, `move(East, 3)`. `North` = -Z, `East` = +X, `South` = +Z, `West` = -X. |
+| `pos()` | Current block position `(x, y, z)`. |
+| `surface_y(x, z)` | Height of the top solid block at `(x, z)`. |
 
-The API calls are also available without the `npc.` prefix, and position arguments can be passed as one tuple
-(`goto(pos)`). Scripts are plain files in `config/minecraft_py/scripts/*.py`, so any external editor works too.
+### Work
 
-## Building
+| Call | Description |
+|---|---|
+| `mine(x, y, z)` | Break a block within 6 blocks (needs line of sight). Uses the best tool in the inventory. Returns `{item: count}`. |
+| `place(x, y, z, item)` | Place a block from the inventory within 6 blocks. |
+| `craft(item, times=1)` | Craft from the inventory. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
+| `get_cost(item)` | Materials one craft needs, as `{item: count}`. |
+| `deposit(x, y, z, item=None, count=None)` | Put items into the chest at a position (everything if `item` is omitted). Returns how many moved. |
+| `withdraw(x, y, z, item, count=None)` | Take items out of a chest. Returns how many moved. |
+
+### Senses
+
+| Call | Description |
+|---|---|
+| `find(block, radius=16, limit=32)` | Nearby blocks matching an id or pattern (`"*_log"`, `"*_ore"`), nearest first, as `[(x, y, z), ...]`. |
+| `block_at(x, y, z)` | Block id at a position, e.g. `"minecraft:stone"`. |
+| `inventory()` | Everything carried, as `{item: count}`. |
+| `count(item)` | How many of an item the worker carries. |
+| `health()` | The worker's health (20.0 is full). |
+
+### Utility
+
+| Call | Description |
+|---|---|
+| `say(msg)` | Show a message in the console (and as a speech bubble above the worker). |
+| `wait(seconds=1)` | Pause the script. |
+
+## Developer worlds and chunk locking
+
+A Developer world has **one unlocked chunk** - the one you spawn in. Only unlocked chunks are sent to your client, and
+workers can only move, mine, place and look inside them. Every chunk gets its own biome, and the starting chunk is
+always one where trees grow, so a new world can never be softlocked without wood.
+
+The unlocked set is stored in `minecraft_py_chunks.json` in the world folder. An unlock tree that spends progress to
+open new chunks is on the roadmap.
+
+## Building from source
+
+You need **JDK 25** (set `JAVA_HOME`).
 
 ```powershell
-.\gradlew.bat build        # jar in build/libs
-.\gradlew.bat runClient    # dev client
+.\gradlew.bat build --console=plain    # jar in build/libs/minecraft-py-<version>.jar
+.\gradlew.bat runClient                # development client
 ```
 
-Developer aids (JVM properties): `-Dminecraft_py.audit=true` forces every mixin to be applied and logs `MINECRAFT_PY-AUDIT-OK`;
-`-Dminecraft_py.selftest=true` creates a Developer world, spawns a worker, runs a test script, saves screenshots and quits.
+Developer aids (JVM properties):
 
-## Layout
+| Property | Effect |
+|---|---|
+| `-Dminecraft_py.selftest=true` | Creates a Developer world, spawns a worker, runs a test script, saves screenshots to `run/screenshots` and quits. Logs `SELFTEST ...` lines to `run/logs/latest.log`. |
+| `-Dminecraft_py.audit=true` | Forces every mixin to apply and logs `MINECRAFT_PY-AUDIT-OK`. |
 
-* `dev.minecraftpy.lang` - lexer, parser, AST, interpreter (no Minecraft dependency)
-* `dev.minecraftpy.script` - `ApiSpec` (single source of truth for the API), `ScriptSession` (runs a script on its own thread
-  with strict hand-off to the server thread), NPC actions
-* `dev.minecraftpy.ChunkLock` + `mixin/PlayerChunkSenderMixin` - chunk locking
-* `dev.minecraftpy.client` / `client.ui` - admin screen, code editor
+## Project layout
+
+```
+src/main/java/dev/minecraftpy/
+  lang/       lexer, parser, AST, tree-walking interpreter (no Minecraft dependency)
+  script/     ApiSpec (single source of truth for the API), ScriptSession, NpcApi, actions, crafting
+  net/        client <-> server admin packets
+  entity/     the NPC worker entity
+  mixin/      camera, projection, rendering and chunk-locking mixins
+  client/     admin screen, code editor (client/ui), silhouettes, self-test
+  ChunkLock, BiomePicker, DevWorld   Developer-world chunk and biome handling
+```
+
+To add a worker API: declare it in `ApiSpec`, implement it in `NpcApi`, convert tuple/dict results in
+`ScriptSession.convert` if needed, and document it here.
+
+## Roadmap
+
+- Unlock tree for additional chunks
+- More worker APIs
+- More language features (classes, sets, `with`, ...)
+
+## License
+
+MIT
