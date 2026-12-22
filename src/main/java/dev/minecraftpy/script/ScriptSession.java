@@ -30,8 +30,8 @@ import java.util.concurrent.TimeUnit;
  * look like ordinary blocking code while every game interaction still happens on the server thread.
  */
 public final class ScriptSession implements Interpreter.Host {
-    /** When false, a failed NPC action is printed to the console and returns None instead of raising NpcError (debug option, default on). */
-    public static volatile boolean stopOnError = true;
+    /** When false, a failed NPC action is printed to the console and returns None instead of raising NpcError (debug option, default off). */
+    public static volatile boolean stopOnError = false;
 
     private static final Map<UUID, ScriptSession> SESSIONS = new ConcurrentHashMap<>();
     /** Instant API calls (pos(), find(), ...) a script may make per server tick before it is paused until the next tick. */

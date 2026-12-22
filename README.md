@@ -74,9 +74,10 @@ Three sample scripts (`hello`, `lumberjack`, `miner`) ship with the mod.
 | Area | What it does |
 |---|---|
 | **World** | `WASD` or click-and-drag to pan (Shift = fast), `Q` / `E` rotate 90 degrees, mouse wheel to zoom, click a worker to select it. The dotted outline marks your unlocked territory. |
-| **Workers (left)** | One card per worker with its status. `+` spawns a worker, the eye icon follows it in first person, `<` collapses the panel to a small tab. |
+| **Workers (left)** | One card per worker with its status. `+` spawns a worker, the eye icon follows it in first person, `x` removes it (click twice to confirm), `<` collapses the panel to a small tab. |
+| **Files (left, below Workers)** | The saved scripts in `config/minecraft_py/scripts`. Click one to open it in the selected worker's editor (current edits are saved first), `+` creates a new script, `v` collapses the panel. |
 | **Editor (right)** | The script of the selected worker. `>` collapses the whole editor + console dock to a small tab. Drag its left edge to resize the width, and the divider above the console to resize the height. |
-| **Console (bottom right)** | `print()` output, `say()` messages and errors. Click an error line to jump to that line of code. `v` collapses it so the editor fills the dock. **Halt** toggles whether an `NpcError` stops the script (on by default); when off, failed actions are logged as `[NpcError ignored]` and return `None`, so the script keeps running. |
+| **Console (bottom right)** | `print()` output, `say()` messages and errors. Click an error line to jump to that line of code. The `v` button left of the header collapses it so the editor fills the dock. **Halt** toggles whether an `NpcError` stops the script (off by default); when off, failed actions are logged as `[NpcError ignored]` and return `None`, so the script keeps running. |
 
 ### Editor shortcuts
 

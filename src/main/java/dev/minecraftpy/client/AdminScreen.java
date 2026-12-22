@@ -60,6 +60,9 @@ public class AdminScreen extends Screen {
     private boolean rosterOpen = true;
     private boolean dockOpen = true;
     private boolean consoleOpen = true;
+    private boolean filesOpen = true;
+    private int filesY, filesH, filesScroll, removeArm = -1;
+    private long removeArmAt;
     private boolean optSynced;
     private String tip;
     private boolean textOn;
@@ -248,6 +251,7 @@ public class AdminScreen extends Screen {
             if (doc != null) return doc.editor.mouseScrolled(x, y, v, InputConstants.isKeyDown(InputConstants.KEY_LSHIFT));
             return true;
         }
+        if (rosterOpen && x < leftW && y >= filesY && filesOpen) { filesScroll = Math.max(0, filesScroll - (int) Math.signum(v)); return true; }
         if (rosterOpen && x < leftW && y >= TOP_H) { rosterScroll = Math.max(0, rosterScroll - (int) Math.signum(v)); return true; }
         if (inUi(x, y)) return true;
         AdminState.zoom = Math.clamp(AdminState.zoom * (float) Math.pow(0.88, v), 4f, 40f);
@@ -445,6 +449,8 @@ public class AdminScreen extends Screen {
         edY = M;
         edH = dockOpen ? conY - 6 - edY : 44;
         hintY = height - M - 20;
+        filesH = filesOpen ? Math.max(90, Math.min(180, (int) ((height - M * 2) * 0.32))) : 28;
+        filesY = height - M - filesH;
         AdminState.centerX = (leftW + dockX - M) / 2f / width;
         AdminState.centerY = (TOP_H + hintY) / 2f / height;
     }
@@ -476,6 +482,7 @@ public class AdminScreen extends Screen {
             return;
         }
         drawRoster(g);
+        if (rosterOpen) drawFiles(g);
         if (!dockOpen) editorFocused = false;
         if (dockOpen) drawDock(g, sel); else drawDockTab(g, sel);
         if (dockOpen) drawConsole(g, sel);
@@ -485,6 +492,71 @@ public class AdminScreen extends Screen {
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
         drawTip(g);
         super.extractRenderState(g);
+    }
+
+    // ================================================================ files
+
+    private void drawFiles(GuiGraphicsExtractor g) {
+        int cx = M, cy = filesY, cw = cardL, ch = filesH;
+        Ui.card(g, cx, cy, cw, ch);
+        button(g, cx + 8, cy + 6, 22, 16, filesOpen ? "v" : "^", Ui.DIM, false, true, () -> filesOpen = !filesOpen);
+        if (Ui.in(mx, my, cx + 8, cy + 6, 22, 16)) tip = filesOpen ? "Collapse files" : "Expand files";
+        g.text(font, "Files", cx + 38, cy + 10, Ui.TEXT, false);
+        if (!filesOpen) return;
+        button(g, cx + cw - 30, cy + 6, 22, 16, "+", Ui.GREEN, true, true, this::newFile);
+        if (Ui.in(mx, my, cx + cw - 30, cy + 6, 22, 16)) tip = "New script";
+        int top = cy + 28, bottom = cy + ch - 6, rh = 16;
+        List<String> list = ClientData.scripts;
+        int cap = Math.max(1, (bottom - top) / rh);
+        filesScroll = Math.max(0, Math.min(filesScroll, Math.max(0, list.size() - cap)));
+        if (list.isEmpty()) g.text(font, "No scripts yet", cx + 12, top + 2, Ui.DIM, false);
+        Doc cur = currentDoc();
+        g.enableScissor(cx, top, cx + cw, bottom);
+        int y = top;
+        for (int i = filesScroll; i < Math.min(list.size(), filesScroll + cap); i++, y += rh) {
+            String name = list.get(i);
+            boolean active = cur != null && cur.name.equals(name);
+            boolean hover = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
+            if (active) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, Ui.alpha(Ui.ACCENT, 0x40));
+            else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
+            g.text(font, font.plainSubstrByWidth(name + ".py", cw - 24), cx + 12, y + 4, active ? Ui.TEXT : Ui.DIM, false);
+            if (hover) tip = "Open in the selected worker's editor";
+            if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
+        }
+        g.disableScissor();
+        if (list.size() > cap) {
+            int th = Math.max(10, (bottom - top) * cap / list.size());
+            int ty = top + (bottom - top - th) * filesScroll / Math.max(1, list.size() - cap);
+            Ui.rrect(g, cx + cw - 5, ty, 2, th, 1, 0xFF3A3A48);
+        }
+    }
+
+    /** Load a saved script into the selected worker's editor (its current edits are saved first). */
+    private void openFile(String name) {
+        NpcInfo n = ClientData.selectedInfo();
+        if (n == null) return;
+        saveCurrent();
+        ClientData.DOCS.remove(n.id());
+        ClientData.REQUESTED.add(n.id());
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "get_script");
+        o.addProperty("id", n.id());
+        o.addProperty("name", name);
+        AdminState.send(o);
+        editorFocused = true;
+        docsOpen = false;
+    }
+
+    private void newFile() {
+        int k = 1;
+        while (ClientData.scripts.contains("script" + k)) k++;
+        String name = "script" + k;
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "save");
+        o.addProperty("name", name);
+        o.addProperty("src", "# " + name + "\n");
+        AdminState.send(o);
+        openFile(name);
     }
 
     // ================================================================ widgets
@@ -670,7 +742,7 @@ public class AdminScreen extends Screen {
 
     private int rosterTop() { return M + 38; }
 
-    private int rosterBottom() { return height - M - 8; }
+    private int rosterBottom() { return rosterOpen ? filesY - 14 : height - M - 8; }
 
     private NpcInfo rosterAt(double x, double y) {
         if (!rosterOpen || x < M + 6 || x > M + cardL - 6 || y < rosterTop() || y >= rosterBottom()) return null;
@@ -680,7 +752,7 @@ public class AdminScreen extends Screen {
     }
 
     private void drawRoster(GuiGraphicsExtractor g) {
-        int cx = M, cy = M, cw = cardL, ch = rosterOpen ? height - M * 2 : 44;
+        int cx = M, cy = M, cw = cardL, ch = rosterOpen ? filesY - 6 - M : 44;
         Ui.card(g, cx, cy, cw, ch);
         if (!rosterOpen) {
             // collapsed: a small tab with a people icon, the worker count and an expand chevron
@@ -719,6 +791,30 @@ public class AdminScreen extends Screen {
             String ini = n.name().isEmpty() ? "?" : n.name().substring(0, 1).toUpperCase();
             g.text(font, ini, x0 + 17 - font.width(ini) / 2, y + 14, 0xFF0B0B0F, false);
             int sc = statusColor(n);
+            {
+                int rx = x0 + w - 15, ry = y + 24;
+                boolean armed = removeArm == n.id() && System.currentTimeMillis() - removeArmAt < 2500;
+                boolean rh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < rosterBottom();
+                Ui.rrect(g, rx, ry, 11, 11, 3, armed ? Ui.RED : (rh ? 0xFF3A2A2E : 0xFF202028));
+                String xs = armed ? "!" : "x";
+                g.text(font, xs, rx + 6 - font.width(xs) / 2, ry + 2, armed ? 0xFF0C0C10 : (rh ? Ui.RED : Ui.FAINT), false);
+                if (rh) tip = armed ? "Click again to remove" : "Remove worker";
+                final int nid2 = n.id();
+                if (my < rosterBottom()) btns.add(new Btn(rx - 1, ry - 1, 13, 13, () -> {
+                    long now = System.currentTimeMillis();
+                    if (removeArm == nid2 && now - removeArmAt < 2500) {
+                        JsonObject ro = new JsonObject();
+                        ro.addProperty("t", "remove");
+                        ro.addProperty("id", nid2);
+                        AdminState.send(ro);
+                        removeArm = -1;
+                        if (AdminState.followId == nid2) AdminState.followId = -1;
+                    } else {
+                        removeArm = nid2;
+                        removeArmAt = now;
+                    }
+                }));
+            }
             int tx = x0 + 34;
             g.text(font, font.plainSubstrByWidth(n.name(), w - 40), tx, y + 6, Ui.TEXT, false);
             g.fill(tx, y + 20, tx + 4, y + 24, sc);
@@ -953,17 +1049,17 @@ public class AdminScreen extends Screen {
 
     private void drawConsole(GuiGraphicsExtractor g, NpcInfo sel) {
         Ui.card(g, dockX, conY, dockW, conH);
-        g.text(font, "Console", dockX + 12, conY + 10, Ui.TEXT, false);
-        if (sel != null) Ui.chip(g, font, dockX + 12 + font.width("Console") + 8, conY + 8, sel.name(), statusColor(sel));
-        button(g, dockX + dockW - 30, conY + 6, 22, 16, consoleOpen ? "v" : "^", Ui.DIM, false, true, () -> consoleOpen = !consoleOpen);
-        if (Ui.in(mx, my, dockX + dockW - 30, conY + 6, 22, 16)) tip = consoleOpen ? "Collapse console" : "Expand console";
-        int chipEnd = dockX + 12 + font.width("Console") + 8 + (sel == null ? 0 : font.width(sel.name()) + 16);
-        if (dockX + dockW - 126 > chipEnd + 4) {
-            button(g, dockX + dockW - 126, conY + 6, 44, 16, "Halt", Ui.GREEN, AdminState.stopOnError, true, this::toggleStopOnError);
-            if (Ui.in(mx, my, dockX + dockW - 126, conY + 6, 44, 16)) tip = "NpcErrors stop the script: " + (AdminState.stopOnError ? "ON" : "OFF") + " (click to toggle)";
+        button(g, dockX + 8, conY + 6, 22, 16, consoleOpen ? "v" : "^", Ui.DIM, false, true, () -> consoleOpen = !consoleOpen);
+        if (Ui.in(mx, my, dockX + 8, conY + 6, 22, 16)) tip = consoleOpen ? "Collapse console" : "Expand console";
+        g.text(font, "Console", dockX + 38, conY + 10, Ui.TEXT, false);
+        if (sel != null) Ui.chip(g, font, dockX + 38 + font.width("Console") + 8, conY + 8, sel.name(), statusColor(sel));
+        int chipEnd = dockX + 38 + font.width("Console") + 8 + (sel == null ? 0 : font.width(sel.name()) + 16);
+        if (dockX + dockW - 100 > chipEnd + 4) {
+            button(g, dockX + dockW - 100, conY + 6, 44, 16, "Halt", Ui.GREEN, AdminState.stopOnError, true, this::toggleStopOnError);
+            if (Ui.in(mx, my, dockX + dockW - 100, conY + 6, 44, 16)) tip = "NpcErrors stop the script: " + (AdminState.stopOnError ? "ON" : "OFF") + " (click to toggle)";
         }
         Deque<String> log = sel == null ? null : ClientData.LOGS.get(sel.id());
-        button(g, dockX + dockW - 78, conY + 6, 44, 16, "Clear", Ui.DIM, false, log != null && !log.isEmpty(), () -> {
+        button(g, dockX + dockW - 52, conY + 6, 44, 16, "Clear", Ui.DIM, false, log != null && !log.isEmpty(), () -> {
             if (log != null) log.clear();
             consoleScroll = 0;
         });
