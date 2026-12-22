@@ -352,6 +352,15 @@ public class AdminScreen extends Screen {
         }
         if (event.isMiddleMouse()) {
             if (AdminState.followId < 0 && invId < 0 && !inUi(event.x(), event.y())) { zoomDrag = true; return true; }
+            if (invId < 0) {
+                double x = event.x(), y = event.y();
+                midRegion = 0;
+                if (dockOpen && x >= dockX && y >= TOP_H) midRegion = y >= conY ? 1 : docsOpen ? 2 : currentDoc() != null ? 3 : 0;
+                else if (rosterOpen && x < leftW && y >= filesY && filesOpen) midRegion = 4;
+                else if (rosterOpen && x < leftW && y >= TOP_H) midRegion = 5;
+                midAccX = midAccY = 0;
+                if (midRegion != 0) return true;
+            }
             return false;
         }
         if (!event.isLeftMouse()) return false;
@@ -462,6 +471,18 @@ public class AdminScreen extends Screen {
         Doc doc = currentDoc();
         if (invId >= 0) return true;
         if (sbDrag != null) { moveScrollBar(event.y()); return true; }
+        if (midRegion != 0) {
+            midAccX += dx;
+            midAccY += dy;
+            switch (midRegion) {
+                case 1 -> { int n = (int) (midAccY / 10); midAccY -= n * 10; consoleScroll = Math.max(0, consoleScroll + n); }
+                case 2 -> { docsScroll = Math.max(0, docsScroll - (int) midAccY); midAccY -= (int) midAccY; }
+                case 3 -> { if (doc != null) doc.editor.scrollBy((int) midAccX, (int) midAccY); midAccX -= (int) midAccX; midAccY -= (int) midAccY; }
+                case 4 -> { int n = (int) (midAccY / 18); midAccY -= n * 18; filesScroll = Math.max(0, filesScroll - n); }
+                default -> { int n = (int) (midAccY / 40); midAccY -= n * 40; rosterScroll = Math.max(0, rosterScroll - n); }
+            }
+            return true;
+        }
         if (zoomDrag) {
             AdminState.zoom = Math.clamp(AdminState.zoom * (float) Math.pow(1.01, dy), 4f, 40f);
             return true;
@@ -505,7 +526,7 @@ public class AdminScreen extends Screen {
             }
             rotDrag = false;
         }
-        if (event.isMiddleMouse()) zoomDrag = false;
+        if (event.isMiddleMouse()) { zoomDrag = false; midRegion = 0; }
         sbDrag = null;
         resizeH = false;
         return super.mouseReleased(event);
@@ -649,6 +670,8 @@ public class AdminScreen extends Screen {
 
     private static final int INV_W = 176, INV_H = 134;
     private int invId = -1, invPx, invPy;
+    private int midRegion;
+    private double midAccX, midAccY;
 
     private void openInventory(int id) {
         invId = id;
@@ -686,9 +709,8 @@ public class AdminScreen extends Screen {
         if (n == null) { invId = -1; return; }
         if (++invPoll % 6 == 0) requestInventory();
         ClientData.Inv inv = ClientData.INV.get(invId);
-        g.fill(0, 0, width, height, 0x99000000);
-        invPx = (width - INV_W) / 2;
-        invPy = (height - INV_H) / 2;
+        invPx = leftW + M;
+        invPy = TOP_H + M;
         int px = invPx, py = invPy;
         g.fill(px - 1, py - 1, px + INV_W + 1, py + INV_H + 1, 0xFF000000);
         g.fill(px, py, px + INV_W, py + INV_H, 0xFFC6C6C6);

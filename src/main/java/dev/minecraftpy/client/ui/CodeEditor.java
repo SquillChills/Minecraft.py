@@ -929,6 +929,12 @@ public final class CodeEditor {
         draggingHBar = false;
     }
 
+    /** Content follows the drag: dragging down/right reveals content above/left. */
+    public void scrollBy(int dx, int dy) {
+        scrollX = Math.max(0, scrollX - dx);
+        scrollY = Math.max(0, scrollY - dy);
+    }
+
     public boolean mouseScrolled(double mx, double my, double v, boolean shift) {
         if (!containsPoint(mx, my)) return false;
         if (shift) scrollX = Math.max(0, scrollX - (int) (v * 30));
