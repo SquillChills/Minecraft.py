@@ -23,7 +23,7 @@ for i in range(1, LENGTH + 1):
         break
 
 # Now look for ores within 16 blocks and fetch them.
-for (ox, oy, oz) in find("*_ore", radius=16):
+for (ox, oy, oz) in blocks("*_ore", radius=16):
     try:
         goto(ox, oy, oz)  # paths up to the ore
         got = mine(ox, oy, oz)

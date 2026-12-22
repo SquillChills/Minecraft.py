@@ -43,7 +43,7 @@ public final class ApiSpec {
             }
         }
 
-        /** e.g. "find(block, radius=16, limit=32)" is shown as "find(block, radius?, limit?)". */
+        /** e.g. "blocks(block, radius=16, limit=32)" is shown as "blocks(block, radius?, limit?)". */
         public String signature() {
             StringBuilder sb = new StringBuilder(name).append('(');
             for (int i = 0; i < params.size(); i++) {
@@ -129,7 +129,7 @@ public final class ApiSpec {
         api("Work", "mine", "x:n, y:n, z:n", "dict", true,
                 "Break the block at (x, y, z) (must be within 6 blocks). Drops go to the inventory. Returns {item: count}.");
         api("Work", "craft", "item:s, times:n?", "dict", true,
-                "Craft an item from the inventory (times batches, default 1). item may contain * like find(): craft(\"*_wood\", 4) makes the first matching item the NPC has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns {item: count made}."); 
+                "Craft an item from the inventory (times batches, default 1). item may contain * like blocks(): craft(\"*_wood\", 4) makes the first matching item the NPC has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns {item: count made}."); 
         api("Work", "cost", "item:s", "dict", false,
                 "The materials one craft of item costs, as {item: count} (item may contain * like craft). Any matching variant (e.g. any planks) is accepted by craft().");
         api("Work", "place", "x:n, y:n, z:n, item:s", "None", true,
@@ -141,16 +141,16 @@ public final class ApiSpec {
                 "Put items into the chest at (x, y, z). Everything if item is omitted. Returns how many moved.");
         api("Work", "withdraw", "x:n, y:n, z:n, item:s, count:n?", "int", true,
                 "Take items out of the chest at (x, y, z). Returns how many moved.");
-        api("Senses", "find", "block:s, radius:n?, limit:n?", "list", false,
+        api("Senses", "blocks", "block:s, radius:n?, limit:n?", "list", false,
                 "Nearby blocks matching an id (or a pattern like \"*_log\"), nearest first, as a list of (x, y, z). radius defaults to 16 and limit to 32.");
-        api("Senses", "find_entities", "type:s?, radius:n?, limit:n?", "list", false,
+        api("Senses", "entities", "type:s?, radius:n?, limit:n?", "list", false,
                 "Nearby entities (excluding this worker) whose id matches type (or a pattern like \"*zombie*\"; omit for all), nearest first, as a list of dicts {type, x, y, z, distance}. radius defaults to 16 (max 24) and limit to 32.");
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
         api("Work", "skin", "name:s", "None", false,
                 "Change this worker's skin to the one used by the given Minecraft player: skin(\"Notch\"). An empty name resets to the default skin. Needs internet; the default skin shows until it loads.");
         api("Work", "equip", "item:s", "None", false,
-                "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like find(): equip(\"*_pickaxe\").");
+                "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like blocks(): equip(\"*_pickaxe\").");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
         api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
                 "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");

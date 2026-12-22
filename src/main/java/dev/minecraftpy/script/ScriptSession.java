@@ -34,7 +34,7 @@ public final class ScriptSession implements Interpreter.Host {
     public static volatile boolean stopOnError = false;
 
     private static final Map<UUID, ScriptSession> SESSIONS = new ConcurrentHashMap<>();
-    /** Instant API calls (pos(), find(), ...) a script may make per server tick before it is paused until the next tick. */
+    /** Instant API calls (pos(), blocks(), ...) a script may make per server tick before it is paused until the next tick. */
     private static final int INSTANT_CALLS_PER_TICK = 16;
     /** Statements a script may execute per tick (a future upgrade can raise this). */
     public static final int OPS_PER_TICK = 600;
@@ -318,7 +318,7 @@ public final class ScriptSession implements Interpreter.Host {
             case "deposit", "withdraw" -> {
                 return e.getAsJsonObject().get("moved").getAsLong();
             }
-            case "find_entities" -> {
+            case "entities" -> {
                 List<Object> l = new ArrayList<>();
                 for (JsonElement p : (JsonArray) e) {
                     JsonObject o = p.getAsJsonObject();
@@ -329,7 +329,7 @@ public final class ScriptSession implements Interpreter.Host {
                 }
                 return l;
             }
-            case "find" -> {
+            case "blocks" -> {
                 List<Object> l = new ArrayList<>();
                 for (JsonElement p : (JsonArray) e) {
                     JsonArray t = p.getAsJsonArray();

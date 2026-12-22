@@ -27,7 +27,7 @@ final class SelfTest {
             "print('start', x, y, z)",
             "print('surface_y', surface_y(x, z))",
             "print('below', block_at(x, y - 1, z))",
-            "found = find('*grass_block', radius=5, limit=5)",
+            "found = blocks('*grass_block', radius=5, limit=5)",
             "print('found', len(found), 'blocks')",
             "try:",
             "    block_at(x + 40, y, z)",

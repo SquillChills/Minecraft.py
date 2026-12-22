@@ -60,7 +60,7 @@ Outside Developer worlds the mod still works: press **K** to toggle the admin vi
 x, y, z = pos()
 say(f"Starting at {x}, {y}, {z}")
 
-logs = find("*_log", radius=20, limit=1)
+logs = blocks("*_log", radius=20, limit=1)
 if logs:
     lx, ly, lz = logs[0]
     goto(lx, ly, lz)
@@ -111,7 +111,7 @@ def chop(x, y, z):
         return {}
 
 total = {}
-for x, y, z in find("*_log", radius=16):
+for x, y, z in blocks("*_log", radius=16):
     for item, n in chop(x, y, z).items():
         total[item] = total.get(item, 0) + n
 print("collected:", total)
@@ -151,7 +151,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 |---|---|
 | `mine(x, y, z)` | Break a block within 6 blocks (needs line of sight). Uses the best tool in the inventory. Returns `{item: count}`. |
 | `place(x, y, z, item)` | Place a block from the inventory within 6 blocks. |
-| `craft(item, times=1)` | Craft from the inventory. `item` may contain `*` like `find()`: `craft("*_wood", 4)` crafts the first matching item the worker has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
+| `craft(item, times=1)` | Craft from the inventory. `item` may contain `*` like `blocks()`: `craft("*_wood", 4)` crafts the first matching item the worker has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
 | `cost(item)` | Materials one craft needs, as `{item: count}`. Accepts the same `*` wildcards as `craft`. |
 | `deposit(x, y, z, item=None, count=None)` | Put items into the chest at a position (everything if `item` is omitted). Returns how many moved. |
 | `withdraw(x, y, z, item, count=None)` | Take items out of a chest. Returns how many moved. |
@@ -160,13 +160,13 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 
 | Call | Description |
 |---|---|
-| `find(block, radius=16, limit=32)` | Nearby blocks matching an id or pattern (`"*_log"`, `"*_ore"`), nearest first, as `[(x, y, z), ...]`. |
+| `blocks(block, radius=16, limit=32)` | Nearby blocks matching an id or pattern (`"*_log"`, `"*_ore"`), nearest first, as `[(x, y, z), ...]`. |
 | `block_at(x, y, z)` | Block id at a position, e.g. `"minecraft:stone"`. |
 | `inventory()` | Everything carried, as `{item: count}`. |
 | `count(item)` | How many of an item the worker carries. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
 | `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
-| `find_entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
+| `entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 | `health()` | The worker's health (20.0 is full). |
 

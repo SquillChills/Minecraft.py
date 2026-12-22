@@ -56,7 +56,7 @@ public final class NpcApi {
         return it;
     }
 
-    /** One item id, or - when the query has a "*" - every item whose id contains the rest of the query (same rule as find()). */
+    /** One item id, or - when the query has a "*" - every item whose id contains the rest of the query (same rule as blocks()). */
     private static List<Item> items(String query) {
         if (!query.contains("*")) return List.of(item(query));
         String needle = query.replace("*", "");
@@ -152,11 +152,11 @@ public final class NpcApi {
                 if (!world.hasChunk(x >> 4, z >> 4)) throw new ApiException("that area is not loaded");
                 return new JsonPrimitive(world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z));
             }
-            case "find_entities":
+            case "entities":
                 return findEntities(npc, world, has(a, "type") ? s(a, "type") : "",
                         Math.max(1, Math.min(24, has(a, "radius") ? i(a, "radius") : 16)),
                         Math.max(1, Math.min(256, has(a, "limit") ? i(a, "limit") : 32)));
-            case "find":
+            case "blocks":
                 return find(npc, world, s(a, "block"),
                         Math.max(1, Math.min(24, has(a, "radius") ? i(a, "radius") : 16)),
                         Math.max(1, Math.min(256, has(a, "limit") ? i(a, "limit") : 32)));
