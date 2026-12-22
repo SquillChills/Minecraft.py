@@ -105,7 +105,7 @@ public final class AdminHandler {
                     String name = o.get("name").getAsString();
                     if (n == null) return;
                     if (!ScriptStore.exists(name)) {
-                        log(p, n.getId(), "No script named '" + name + "' (expected config/minecraft_py/scripts/" + name + ".py)");
+                        log(p, n.getId(), "No script named '" + name + "' (expected in this world's minecraft_py/scripts folder)");
                         return;
                     }
                     if (!ScriptStore.isWorkerScript(name)) {

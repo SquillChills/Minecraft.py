@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** Scripts live in <game dir>/config/minecraft_py/scripts/*.py (Minecraft.py's own Python-like language) so they can also be edited externally. */
+/** Scripts live in <world folder>/minecraft_py/scripts/*.py (Minecraft.py's own Python-like language) so they can also be edited externally. */
 public final class ScriptStore {
     private static final Pattern VALID = Pattern.compile("((workers|examples)/)?[A-Za-z0-9_-]{1,40}");
     private static final String[] SAMPLES = {"hello", "miner", "lumberjack"};
@@ -29,8 +29,11 @@ public final class ScriptStore {
         return name != null && name.startsWith(WORKER_DIR);
     }
 
+    private static Path worldRoot;
+
+    /** Scripts belong to the world: they live in <world>/minecraft_py/. */
     public static Path root() {
-        return FabricLoader.getInstance().getConfigDir().resolve("minecraft_py");
+        return worldRoot != null ? worldRoot : FabricLoader.getInstance().getConfigDir().resolve("minecraft_py");
     }
 
     public static Path dir() {
@@ -45,7 +48,8 @@ public final class ScriptStore {
         return dir().resolve(name + ".py");
     }
 
-    public static void init() {
+    public static void init(net.minecraft.server.MinecraftServer server) {
+        worldRoot = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("minecraft_py");
         try {
             Files.createDirectories(dir());
             Files.createDirectories(dir().resolve(EXAMPLES_DIR));

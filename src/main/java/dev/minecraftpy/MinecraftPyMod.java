@@ -44,7 +44,7 @@ public class MinecraftPyMod implements ModInitializer {
         // lock must already be in place when the first chunks are sent.
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             AdminHandler.server = server;
-            ScriptStore.init();
+            ScriptStore.init(server);
             if (DevWorld.pendingNew) DevWorld.mark(server);
             DevWorld.pendingNew = false;
             ChunkLock.load(server);
