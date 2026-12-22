@@ -165,6 +165,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `inventory()` | Everything carried, as `{item: count}`. |
 | `count(item)` | How many of an item the worker carries. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
+| `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 | `health()` | The worker's health (20.0 is full). |
 

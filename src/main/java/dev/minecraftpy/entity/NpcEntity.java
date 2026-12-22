@@ -34,6 +34,19 @@ public class NpcEntity extends PathfinderMob {
     /** Every loaded NPC on the server. */
     public static final Set<NpcEntity> REGISTRY = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
+    private static final net.minecraft.network.syncher.EntityDataAccessor<String> SKIN =
+            net.minecraft.network.syncher.SynchedEntityData.defineId(NpcEntity.class,
+                    net.minecraft.network.syncher.EntityDataSerializers.STRING);
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder b) {
+        super.defineSynchedData(b);
+        b.define(SKIN, "");
+    }
+
+    public String getSkinName() { return getEntityData().get(SKIN); }
+    public void setSkinName(String n) { getEntityData().set(SKIN, n == null ? "" : n); }
+
     public final SimpleContainer inventory = new SimpleContainer(36);
     private String scriptName = "";
 
@@ -257,6 +270,7 @@ public class NpcEntity extends PathfinderMob {
         super.addAdditionalSaveData(out);
         inventory.storeAsItemList(out.list("PyInv", ItemStack.OPTIONAL_CODEC));
         out.putString("PyScript", scriptName);
+        out.putString("PySkin", getSkinName());
     }
 
     @Override
@@ -264,6 +278,7 @@ public class NpcEntity extends PathfinderMob {
         super.readAdditionalSaveData(in);
         inventory.fromItemList(in.listOrEmpty("PyInv", ItemStack.OPTIONAL_CODEC));
         scriptName = in.getStringOr("PyScript", "");
+        setSkinName(in.getStringOr("PySkin", ""));
     }
 
     public JsonObject toJson() {

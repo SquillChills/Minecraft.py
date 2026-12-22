@@ -118,6 +118,13 @@ public final class NpcApi {
                 for (Map.Entry<String, Integer> e : npc.inventoryCounts().entrySet()) o.addProperty(e.getKey(), e.getValue());
                 return o;
             }
+            case "skin": {
+                String n = s(a, "name").trim();
+                if (!n.isEmpty() && !n.matches("[A-Za-z0-9_]{1,16}"))
+                    throw new ApiException("invalid player name: " + n);
+                npc.setSkinName(n);
+                return JsonNull.INSTANCE;
+            }
             case "equip": {
                 String id = npc.equipItem(items(s(a, "item")));
                 if (id == null) throw new ApiException("you do not carry " + s(a, "item"));

@@ -189,6 +189,15 @@ final class SelfTest {
             case 4 -> {
                 if (SCRIPT_FILE != null) {
                     int t = tick - mark;
+                    if (t == 1 && Boolean.getBoolean("minecraft_py.selftest.clear")) {
+                        // open sky around the worker so nothing can legitimately hide it from the camera
+                        var srv = mc.getSingleplayerServer();
+                        if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) {
+                            var b = np.blockPosition();
+                            for (int dx = -14; dx <= 14; dx++) for (int dz = -14; dz <= 14; dz++) for (int dy = 0; dy <= 30; dy++)
+                                np.level().setBlock(b.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+                        } });
+                    }
                     if (t % 150 == 0) {
                         Screenshot.grab(mc, false);
                         log("watch t=" + t + " npc=" + ClientData.selectedInfo());

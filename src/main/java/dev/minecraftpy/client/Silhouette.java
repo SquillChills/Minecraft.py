@@ -41,7 +41,7 @@ public final class Silhouette {
     /** Pipeline = vanilla translucent entity pipeline, but passing only where the normal test would fail. */
     private static RenderPipeline pipeline() {
         if (pipeline != null) return pipeline;
-        RenderPipeline base = realPipeline = RenderPipelines.entity(
+        RenderPipeline base = RenderPipelines.entity(
                 new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT_CULL, null));
         DepthStencilState d = base.getDepthStencilState();
         CompareOp inv = switch (d.depthTest()) {
@@ -85,11 +85,15 @@ public final class Silhouette {
         });
     }
 
-    /** The NPC's normal model type, owned by us so it is always batched after (drawn over) the silhouette type. */
+    /** The NPC's normal model type, owned by us and placed in a later render phase than the silhouette. */
     private static RenderType realTypeFor(Identifier texture) {
         return REAL_TYPES.computeIfAbsent(texture, t -> {
             try {
-                pipeline();
+                if (realPipeline == null) {
+                    // A blending pipeline sends the model to the later "translucent models" phase, so it is always drawn after the
+                    // silhouette (solid phase) no matter how the solid batches are ordered. The skin is opaque, so it looks identical.
+                    realPipeline = RenderPipelines.entity(new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.TRANSLUCENT_CULL, null));
+                }
                 RenderSetup setup = RenderSetup.nonOitBuilder(realPipeline).withTexture("Sampler0", t)
                         .useLightmap().useOverlay().createRenderSetup();
                 Method create = RenderType.class.getDeclaredMethod("create", String.class, RenderSetup.class);

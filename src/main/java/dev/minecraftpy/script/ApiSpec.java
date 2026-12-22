@@ -145,6 +145,8 @@ public final class ApiSpec {
                 "Nearby blocks matching an id (or a pattern like \"*_log\"), nearest first, as a list of (x, y, z). radius defaults to 16 and limit to 32.");
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
+        api("Work", "skin", "name:s", "None", false,
+                "Change this worker's skin to the one used by the given Minecraft player: skin(\"Notch\"). An empty name resets to the default skin. Needs internet; the default skin shows until it loads.");
         api("Work", "equip", "item:s", "None", false,
                 "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like find(): equip(\"*_pickaxe\").");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
