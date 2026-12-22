@@ -449,6 +449,37 @@ public final class Actions {
 
     // ------------------------------------------------------------------ wait
 
+    /** One melee attack with whatever is in the main hand; succeeds with the target's health a few ticks later. */
+    public static final class Attack extends NpcAction {
+        private final int id;
+        private int ticks;
+        private net.minecraft.world.entity.LivingEntity target;
+
+        public Attack(int id) { this.id = id; }
+
+        @Override
+        protected void init(NpcEntity n) {
+            net.minecraft.world.entity.Entity e = n.level().getEntity(id);
+            if (!(e instanceof net.minecraft.world.entity.LivingEntity le) || e.isRemoved() || !le.isAlive() || e == n) {
+                fail("no such living entity (it may be dead or gone)");
+                return;
+            }
+            if (!ChunkLock.isUnlocked(e.getX(), e.getZ())) { fail("that area is locked"); return; }
+            if (n.distanceTo(e) - e.getBbWidth() / 2 > 3.0) { fail("out of reach (3 blocks max) - goto() closer first"); return; }
+            if (!n.hasLineOfSight(e)) { fail("cannot see that entity - something is in the way"); return; }
+            target = le;
+            n.getNavigation().stop();
+            n.lookAt(le, 360f, 360f);
+            n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+            n.doHurtTarget((net.minecraft.server.level.ServerLevel) n.level(), le);
+        }
+
+        @Override
+        protected void run(NpcEntity n) {
+            if (++ticks >= 10) succeed(new com.google.gson.JsonPrimitive(target.isAlive() ? (double) target.getHealth() : 0.0));
+        }
+    }
+
     /** A single hop on the spot: jump, then wait until the NPC is back on the ground. */
     public static final class Jump extends NpcAction {
         private boolean jumped;

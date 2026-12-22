@@ -323,6 +323,7 @@ public final class ScriptSession implements Interpreter.Host {
                 for (JsonElement p : (JsonArray) e) {
                     JsonObject o = p.getAsJsonObject();
                     Map<Object, Object> m = new LinkedHashMap<>();
+                    m.put("id", o.get("id").getAsLong());
                     m.put("type", o.get("type").getAsString());
                     for (String k : new String[]{"x", "y", "z", "distance"}) m.put(k, o.get(k).getAsDouble());
                     l.add(m);
@@ -337,7 +338,7 @@ public final class ScriptSession implements Interpreter.Host {
                 }
                 return l;
             }
-            case "health", "distance" -> {
+            case "health", "distance", "attack" -> {
                 return e.getAsDouble();
             }
             case "block_at" -> {

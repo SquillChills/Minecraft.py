@@ -87,6 +87,7 @@ public final class NpcApi {
                     item(s(a, "item")), has(a, "count") ? i(a, "count") : 0);
             case "jump" -> new Actions.Jump();
             case "pillar" -> new Actions.Pillar(item(s(a, "item")), has(a, "amount") ? i(a, "amount") : 1);
+            case "attack" -> new Actions.Attack(i(a, "target"));
             case "wait" -> new Actions.Wait(i(a, "ticks"));
             case "craft" -> new Crafting.Craft(items(s(a, "item")), s(a, "item"), has(a, "times") ? i(a, "times") : 1);
             default -> null;
@@ -181,6 +182,7 @@ public final class NpcApi {
         for (net.minecraft.world.entity.Entity e : found) {
             if (out.size() >= limit) break;
             JsonObject o = new JsonObject();
+            o.addProperty("id", e.getId());
             o.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
             o.addProperty("x", e.getX());
             o.addProperty("y", e.getY());

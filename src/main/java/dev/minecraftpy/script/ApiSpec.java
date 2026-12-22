@@ -92,6 +92,11 @@ public final class ApiSpec {
                         else if (v instanceof String s) o.addProperty(p.name(), s);
                         else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a number or string, not " + Interpreter.typeName(v), 0);
                     }
+                    case 'e' -> {
+                        Object idv = v instanceof Map<?, ?> mm ? mm.get("id") : v;
+                        if (idv instanceof Long l) o.addProperty(p.name(), l);
+                        else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be an entity from entities() or its id", 0);
+                    }
                     case 's' -> {
                         if (v instanceof String s) o.addProperty(p.name(), s);
                         else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a string, not " + Interpreter.typeName(v), 0);
@@ -144,7 +149,9 @@ public final class ApiSpec {
         api("Senses", "blocks", "block:s, radius:n?, limit:n?", "list", false,
                 "Nearby blocks matching an id (or a pattern like \"*_log\"), nearest first, as a list of (x, y, z). radius defaults to 16 and limit to 32.");
         api("Senses", "entities", "type:s?, radius:n?, limit:n?", "list", false,
-                "Nearby entities (excluding this worker) whose id matches type (or a pattern like \"*zombie*\"; omit for all), nearest first, as a list of dicts {type, x, y, z, distance}. radius defaults to 16 (max 24) and limit to 32.");
+                "Nearby entities (excluding this worker) whose id matches type (or a pattern like \"*zombie*\"; omit for all), nearest first, as a list of dicts {id, type, x, y, z, distance}. radius defaults to 16 (max 24) and limit to 32.");
+        api("Work", "attack", "target:e", "float", true,
+                "Attack an entity (a dict from entities(), or its id) once with the equipped item, within 3 blocks and line of sight. Returns the target's health afterwards (0 if it died). Takes about half a second.");
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
         api("Work", "skin", "name:s", "None", false,
