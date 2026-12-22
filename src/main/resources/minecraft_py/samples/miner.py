@@ -1,20 +1,34 @@
-# Miner: dig a 1x2 tunnel eastwards, then grab every ore we can see nearby.
-LENGTH = 24
+# Miner: dig a shaft down, tunnel east underground, then fetch any ores we can see.
+# (Mining air does nothing, so on open ground you have to dig *into* the terrain first.)
+# Tip: a pickaxe in the inventory makes stone much faster - try craft("wooden_pickaxe") first.
+DEPTH = 3
+LENGTH = 8
 
 x, y, z = pos()
-say("Digging a %d block tunnel!" % LENGTH)
+say("Digging down %d blocks" % DEPTH)
 
+for d in range(1, DEPTH + 1):
+    mine(x, y - d, z)         # the block under our feet
+    goto(x, y - d, z)         # drop into the hole
+
+y = y - DEPTH
+say("Tunnelling east")
 for i in range(1, LENGTH + 1):
-    mine(x + i, y, z)        # feet level
-    mine(x + i, y + 1, z)    # head level
-    goto(x + i, y, z)     # step into the gap
+    try:
+        mine(x + i, y, z)         # feet level
+        mine(x + i, y + 1, z)     # head level
+        goto(x + i, y, z)         # step into the gap
+    except NpcError as e:
+        print("tunnel stopped:", e)
+        break
 
 # Now look for ores within 16 blocks and fetch them.
 for (ox, oy, oz) in find("*_ore", radius=16):
     try:
         goto(ox, oy, oz)  # paths up to the ore
-        mine(ox, oy, oz)
-        print("mined", block_at(ox, oy, oz), "at", (ox, oy, oz))
+        got = mine(ox, oy, oz)
+        if got:
+            print("mined", got, "at", (ox, oy, oz))
     except NpcError as e:
         print("skipping ore at", (ox, oy, oz), "-", e)
 

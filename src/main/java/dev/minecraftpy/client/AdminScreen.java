@@ -1534,11 +1534,9 @@ public class AdminScreen extends Screen {
             npcWasSwinging = false;
         }
     }
-    /** Isometric compass in the bottom-left of the world view: a ring on the ground plane with N/E/S/W, turning with the camera. */
+    /** Small isometric compass in the bottom-left of the world view: N/E/S/W around a faint ground ring, turning with the camera. */
     private void drawCompass(GuiGraphicsExtractor g) {
-        int bw = 96, bh = 66;
-        int cx = leftW + M + bw / 2 + 4, cy = height - M - bh / 2;
-        Ui.rrect(g, cx - bw / 2, cy - bh / 2, bw, bh, 10, 0xB0131318);
+        int cx = leftW + M + 26, cy = height - M - 18;
         double ox = AdminState.fx, oy = AdminState.fy, oz = AdminState.fz;
         double[] p0 = AdminState.project(ox, oy, oz, width, height);
         double maxDx = 0.0001;
@@ -1547,30 +1545,20 @@ public class AdminScreen extends Screen {
             double[] q = AdminState.project(ox + Math.cos(a), oy, oz + Math.sin(a), width, height);
             maxDx = Math.max(maxDx, Math.abs(q[0] - p0[0]));
         }
-        double k = 32.0 / (1.3 * maxDx);
-        // ring
-        for (int i = 0; i < 72; i++) {
-            double a = i * Math.PI / 36;
+        double k = 17.0 / maxDx;
+        for (int i = 0; i < 48; i++) {
+            double a = i * Math.PI / 24;
             double[] q = AdminState.project(ox + Math.cos(a), oy, oz + Math.sin(a), width, height);
             int px = (int) Math.round(cx + (q[0] - p0[0]) * k), py = (int) Math.round(cy + (q[1] - p0[1]) * k);
-            g.fill(px, py, px + 1, py + 1, 0x88FFFFFF);
+            g.fill(px, py, px + 1, py + 1, 0x66FFFFFF);
         }
-        // N = -Z, E = +X, S = +Z, W = -X
         String[] names = {"N", "E", "S", "W"};
-        double[][] dirs = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+        double[][] dirs = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}; // N = -Z, E = +X
         for (int i = 0; i < 4; i++) {
             double[] q = AdminState.project(ox + dirs[i][0], oy, oz + dirs[i][1], width, height);
-            double dx = (q[0] - p0[0]) * k, dy = (q[1] - p0[1]) * k;
-            // spoke from the centre to the ring
-            for (int t = 2; t <= 8; t++) {
-                int px = (int) Math.round(cx + dx * t / 10.0), py = (int) Math.round(cy + dy * t / 10.0);
-                g.fill(px, py, px + 1, py + 1, i == 0 ? Ui.alpha(Ui.RED, 0xCC) : 0x55FFFFFF);
-            }
-            int lx = (int) Math.round(cx + dx * 1.3), ly = (int) Math.round(cy + dy * 1.3);
-            int col = i == 0 ? Ui.RED : Ui.TEXT;
-            g.text(font, names[i], lx - font.width(names[i]) / 2, ly - 4, col, false);
+            int lx = (int) Math.round(cx + (q[0] - p0[0]) * k), ly = (int) Math.round(cy + (q[1] - p0[1]) * k);
+            g.text(font, names[i], lx - font.width(names[i]) / 2, ly - 4, i == 0 ? Ui.RED : 0xCCFFFFFF, true);
         }
-        g.fill(cx - 1, cy - 1, cx + 1, cy + 1, 0xFFFFFFFF);
     }
 
     private void drawFollowBadge(GuiGraphicsExtractor g) {

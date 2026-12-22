@@ -67,6 +67,13 @@ final class SelfTest {
             "        break",
             "");
 
+    /** -Dminecraft_py.selftest.script=<file>: run that script instead of the API checks and watch it for ~60 s. */
+    private static final String SCRIPT_FILE = System.getProperty("minecraft_py.selftest.script");
+    private static String script() {
+        if (SCRIPT_FILE == null) return SCRIPT;
+        try { return java.nio.file.Files.readString(java.nio.file.Path.of(SCRIPT_FILE)); } catch (Exception e) { return SCRIPT; }
+    }
+
     private static int tick, phase, mark;
 
     private SelfTest() {}
@@ -161,13 +168,13 @@ final class SelfTest {
                         net.minecraft.client.Screenshot.grab(mc, false);
                         log("typing works=" + !before.equals(d.editor.text()) + " screen=" + sc.getClass().getSimpleName());
                     }
-                    d.editor.setText(SCRIPT);
+                    d.editor.setText(script());
                     var srv = mc.getSingleplayerServer();
                     if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); } });
                     JsonObject save = new JsonObject();
                     save.addProperty("t", "save");
                     save.addProperty("name", d.name);
-                    save.addProperty("src", SCRIPT);
+                    save.addProperty("src", script());
                     AdminState.send(save);
                     JsonObject run = new JsonObject();
                     run.addProperty("t", "run");
@@ -180,6 +187,20 @@ final class SelfTest {
                 } else if (tick - mark > 400) fail(mc, "script never loaded");
             }
             case 4 -> {
+                if (SCRIPT_FILE != null) {
+                    int t = tick - mark;
+                    if (t % 150 == 0) {
+                        Screenshot.grab(mc, false);
+                        log("watch t=" + t + " npc=" + ClientData.selectedInfo());
+                    }
+                    if (t >= 1500 || (t > 100 && ClientData.selectedInfo() != null && !ClientData.selectedInfo().running())) {
+                        dumpConsole();
+                        Screenshot.grab(mc, false);
+                        phase = 5;
+                        mark = tick;
+                    }
+                    return;
+                }
                 if (tick - mark == 20) { try { var fld = mc.textInputManager().getClass().getDeclaredField("textInputEnabled"); fld.setAccessible(true); log("later textInputEnabled=" + fld.get(mc.textInputManager())); } catch (Throwable t) { log("reflect fail " + t); } }
                 if (tick - mark == 60) {
                     JsonObject sv = new JsonObject();
