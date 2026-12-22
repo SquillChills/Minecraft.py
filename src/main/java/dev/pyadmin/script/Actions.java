@@ -44,8 +44,9 @@ public final class Actions {
     // ------------------------------------------------------------------ move
 
     public static final class Move extends NpcAction {
-        private final double x, y, z;
+        private double x, y, z;
         private int ticks, timeout, retries;
+        private double lastX, lastZ;
 
         public Move(int bx, int by, int bz) {
             x = bx + 0.5;
@@ -58,21 +59,87 @@ public final class Actions {
             return dx * dx + dz * dz <= r * r && Math.abs(n.getY() - y) <= dy;
         }
 
+        private static boolean passable(net.minecraft.world.level.Level l, BlockPos p) {
+            return l.getBlockState(p).getCollisionShape(l, p).isEmpty();
+        }
+
+        private static boolean standable(net.minecraft.world.level.Level l, BlockPos p) {
+            return passable(l, p) && passable(l, p.above()) && !l.getBlockState(p.below()).getCollisionShape(l, p.below()).isEmpty()
+                    && l.getFluidState(p).isEmpty() && ChunkLock.isUnlocked(p);
+        }
+
+        /** Plants, leaves, vines and the like: things a worker may simply push through. */
+        private static boolean soft(net.minecraft.world.level.Level l, BlockPos p) {
+            BlockState s = l.getBlockState(p);
+            if (s.isAir() || !s.getFluidState().isEmpty()) return false;
+            float d = s.getDestroySpeed(l, p);
+            return d >= 0 && (s.is(net.minecraft.tags.BlockTags.LEAVES) || d <= 0.2f);
+        }
+
+        private static void clear(NpcEntity n, BlockPos p) {
+            if (ChunkLock.isUnlocked(p) && soft(n.level(), p)) n.level().destroyBlock(p, false);
+        }
+
+        /** Nearest standable spot next to / under a solid target (e.g. the foot of the tree a log belongs to). */
+        private static BlockPos findStand(NpcEntity n, BlockPos t) {
+            BlockPos best = null;
+            double bestD = Double.MAX_VALUE;
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 1; dy >= -12; dy--) {
+                BlockPos p = t.offset(dx, dy, dz);
+                if (!standable(n.level(), p)) continue;
+                double d = dx * dx + dz * dz + dy * dy * 0.6 + n.distanceToSqr(p.getX() + 0.5, p.getY(), p.getZ() + 0.5) * 0.001;
+                if (d < bestD) { bestD = d; best = p; }
+            }
+            return best;
+        }
+
+        /** Breaks the soft blocks in the NPC's way: straight ahead and at the next path node. */
+        private void clearAhead(NpcEntity n) {
+            BlockPos me = n.blockPosition();
+            double dx = x - n.getX(), dz = z - n.getZ();
+            int sx = Math.abs(dx) >= Math.abs(dz) ? (int) Math.signum(dx) : 0, sz = sx == 0 ? (int) Math.signum(dz) : 0;
+            for (int i = 0; i <= 2; i++) {
+                BlockPos a = me.offset(sx * i, 0, sz * i);
+                for (int up = 0; up <= 2; up++) clear(n, a.above(up));
+            }
+            var path = n.getNavigation().getPath();
+            if (path != null && !path.isDone()) {
+                BlockPos nx = path.getNextNodePos();
+                for (int up = 0; up <= 2; up++) clear(n, nx.above(up));
+            }
+        }
+
         @Override
         protected void init(NpcEntity n) {
             if (!ChunkLock.isUnlocked(x, z)) {
                 fail("that area is locked");
                 return;
             }
+            BlockPos t = BlockPos.containing(x, y, z);
+            if (!passable(n.level(), t) || !passable(n.level(), t.above())) {
+                BlockPos s = findStand(n, t);
+                if (s == null) {
+                    fail("nothing to stand on near (" + t.getX() + ", " + t.getY() + ", " + t.getZ() + ")");
+                    return;
+                }
+                x = s.getX() + 0.5;
+                y = s.getY();
+                z = s.getZ() + 0.5;
+            }
+            lastX = n.getX();
+            lastZ = n.getZ();
             double dx = n.getX() - x, dz = n.getZ() - z;
-            timeout = 100 + (int) (Math.sqrt(dx * dx + dz * dz) * 25);
+            timeout = 160 + (int) (Math.sqrt(dx * dx + dz * dz) * 30);
             if (close(n, 0.5, 1.6)) {
                 succeed(posJson(n));
                 return;
             }
             if (!n.getNavigation().moveTo(x, y, z, 1.0)) {
-                if (close(n, 1.5, 4)) succeed(posJson(n));
-                else fail("no path to (" + (int) Math.floor(x) + ", " + (int) y + ", " + (int) Math.floor(z) + ")");
+                clearAhead(n);
+                if (!n.getNavigation().moveTo(x, y, z, 1.0)) {
+                    if (close(n, 1.5, 4)) succeed(posJson(n));
+                    else fail("no path to (" + (int) Math.floor(x) + ", " + (int) y + ", " + (int) Math.floor(z) + ")");
+                }
             }
         }
 
@@ -90,9 +157,19 @@ public final class Actions {
                     succeed(posJson(n));
                     return;
                 }
-                if (retries++ < 2 && nav.moveTo(x, y, z, 1.0)) return;
+                clearAhead(n);
+                if (retries++ < 4 && nav.moveTo(x, y, z, 1.0)) return;
                 fail("blocked: could not reach target");
                 return;
+            }
+            if (ticks % 20 == 0) {
+                double moved = Math.hypot(n.getX() - lastX, n.getZ() - lastZ);
+                lastX = n.getX();
+                lastZ = n.getZ();
+                if (moved < 0.25) {
+                    clearAhead(n);
+                    nav.moveTo(x, y, z, 1.0);
+                }
             }
             if (ticks > timeout) {
                 nav.stop();
@@ -105,7 +182,6 @@ public final class Actions {
             n.getNavigation().stop();
         }
     }
-
     // ------------------------------------------------------------------ move(direction)
 
     /** move(North) etc: walk N blocks in a compass direction (North = -z, East = +x). */
@@ -164,11 +240,27 @@ public final class Actions {
             if (inner != null) inner.cancel(n);
         }
     }
+    /** Line of sight like a player's: some point of the block must be reachable by a ray from the eyes without another block in between. */
+    static boolean canSee(NpcEntity n, BlockPos pos) {
+        var lvl = n.level();
+        net.minecraft.world.phys.Vec3 eye = n.getEyePosition();
+        double[][] pts = {{.5, .5, .5}, {.5, .02, .5}, {.5, .98, .5}, {.02, .5, .5}, {.98, .5, .5}, {.5, .5, .02}, {.5, .5, .98},
+                {.1, .1, .1}, {.9, .1, .1}, {.1, .9, .1}, {.9, .9, .1}, {.1, .1, .9}, {.9, .1, .9}, {.1, .9, .9}, {.9, .9, .9}};
+        for (double[] p : pts) {
+            net.minecraft.world.phys.Vec3 to = new net.minecraft.world.phys.Vec3(pos.getX() + p[0], pos.getY() + p[1], pos.getZ() + p[2]);
+            var hit = lvl.clip(new net.minecraft.world.level.ClipContext(eye, to, net.minecraft.world.level.ClipContext.Block.OUTLINE,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, n));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && hit.getBlockPos().equals(pos)) return true;
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ mine
 
     public static final class Mine extends NpcAction {
         private final BlockPos pos;
         private int progress, total;
+        private ItemStack tool = ItemStack.EMPTY;
 
         public Mine(BlockPos pos) {
             this.pos = pos;
@@ -181,7 +273,7 @@ public final class Actions {
                 return;
             }
             if (!n.canReach(pos)) {
-                fail("out of reach (6 blocks max) - move_to() closer first");
+                fail("out of reach (6 blocks max) - goto() closer first");
                 return;
             }
             BlockState state = n.level().getBlockState(pos);
@@ -189,12 +281,27 @@ public final class Actions {
                 succeed(new JsonObject());
                 return;
             }
+            if (!canSee(n, pos)) {
+                fail("cannot see that block - something is in the way (move to where you can see it)");
+                return;
+            }
             float hardness = state.getDestroySpeed(n.level(), pos);
             if (hardness < 0) {
                 fail("cannot break " + blockId(state));
                 return;
             }
-            total = Math.max(3, Math.min(150, (int) (hardness * 10) + 3));
+            // best tool in the inventory (bare hands if none helps); it is also shown in the NPC's hand
+            float best = 1f;
+            for (int i = 0; i < n.inventory.getContainerSize(); i++) {
+                ItemStack s = n.inventory.getItem(i);
+                if (s.isEmpty()) continue;
+                float sp = s.getDestroySpeed(state);
+                if (sp > best || (sp == best && tool.isEmpty() && s.isCorrectToolForDrops(state))) { best = sp; tool = s; }
+            }
+            n.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, tool.isEmpty() ? ItemStack.EMPTY : tool.copyWithCount(1));
+            boolean ok = !state.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(state));
+            double perTick = best / hardness / (ok ? 30.0 : 100.0);
+            total = (int) Math.max(3, Math.min(400, Math.ceil(1.0 / Math.max(perTick, 0.0001))));
         }
 
         @Override
@@ -202,7 +309,12 @@ public final class Actions {
             ServerLevel w = (ServerLevel) n.level();
             progress++;
             n.getLookControl().setLookAt(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-            if (progress % 6 == 1) n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+            if (!n.isSwinging()) n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+            if (progress % 4 == 0 && !canSee(n, pos)) {
+                w.destroyBlockProgress(n.getId(), pos, -1);
+                fail("lost sight of the block");
+                return;
+            }
             w.destroyBlockProgress(n.getId(), pos, Math.min(9, progress * 10 / total));
             if (progress < total) return;
 
@@ -213,7 +325,7 @@ public final class Actions {
                 return;
             }
             BlockEntity be = w.getBlockEntity(pos);
-            List<ItemStack> drops = Block.getDrops(state, w, pos, be, n, new ItemStack(Items.DIAMOND_PICKAXE));
+            List<ItemStack> drops = Block.getDrops(state, w, pos, be, n, tool.isEmpty() ? ItemStack.EMPTY : tool);
             w.destroyBlock(pos, false, n);
 
             Map<String, Integer> got = new TreeMap<>();
@@ -276,6 +388,7 @@ public final class Actions {
         @Override
         protected void run(NpcEntity n) {
             n.getLookControl().setLookAt(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+            if (ticks == 0) n.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(item));
             if (++ticks < 5) return;
             n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
             n.inventory.removeItemType(item, 1);

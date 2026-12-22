@@ -53,7 +53,7 @@ x, y, z = npc.pos()
 for i in range(1, 25):
     try:
         npc.mine(x + i, y, z)
-        npc.move_to(x + i, y, z)
+        goto(x + i, y, z)
     except NpcError as e:
         print("stuck:", e)
         break
@@ -74,7 +74,7 @@ the knob a future upgrade can raise). Every NPC action runs on the server thread
 
 | Call | Returns |
 |---|---|
-| `npc.move_to(x, y, z)` | final `(x, y, z)` |
+| `goto(x, y, z)` | final `(x, y, z)` |
 | `npc.pos()` / `npc.surface_y(x, z)` | `(x, y, z)` / `int` |
 | `npc.mine(x, y, z)` | `{item: count}` |
 | `npc.place(x, y, z, item)` | `None` |
@@ -84,7 +84,7 @@ the knob a future upgrade can raise). Every NPC action runs on the server thread
 | `npc.say(msg)` / `npc.wait(seconds=1)` | `None` |
 
 The API calls are also available without the `npc.` prefix, and position arguments can be passed as one tuple
-(`npc.move_to(pos)`). Scripts are plain files in `config/pyadmin/scripts/*.py`, so any external editor works too.
+(`goto(pos)`). Scripts are plain files in `config/pyadmin/scripts/*.py`, so any external editor works too.
 
 ## Building
 

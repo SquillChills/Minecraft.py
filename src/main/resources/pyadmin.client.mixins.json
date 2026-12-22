@@ -14,7 +14,8 @@
     "ClientChunkCacheMixin",
     "ClientLevelMixin",
     "LightEngineMixin",
-    "GuiMixin"
+    "GuiMixin",
+    "GameRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

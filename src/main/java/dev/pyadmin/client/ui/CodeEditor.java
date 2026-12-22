@@ -559,7 +559,87 @@ public final class CodeEditor {
 
     private static boolean wordChar(char c) { return Character.isLetterOrDigit(c) || c == '_'; }
 
+    private static List<String> itemIds, blockIds;
+
+    private static List<String> ids(boolean blocks) {
+        if (blocks ? blockIds == null : itemIds == null) {
+            List<String> l = new ArrayList<>();
+            var reg = blocks ? net.minecraft.core.registries.BuiltInRegistries.BLOCK : net.minecraft.core.registries.BuiltInRegistries.ITEM;
+            for (var key : reg.keySet()) {
+                if (key.toString().equals("minecraft:air")) continue;
+                l.add(key.getNamespace().equals("minecraft") ? key.getPath() : key.toString());
+            }
+            java.util.Collections.sort(l);
+            if (blocks) blockIds = l; else itemIds = l;
+        }
+        return blocks ? blockIds : itemIds;
+    }
+
+    private static boolean subsequence(String needle, String hay) {
+        int i = 0;
+        for (int j = 0; j < hay.length() && i < needle.length(); j++) if (hay.charAt(j) == needle.charAt(i)) i++;
+        return i == needle.length();
+    }
+
+    /** Inside the string argument of an item/block parameter: lazy-search every matching item or block id. */
+    private boolean idCompletion(boolean force) {
+        String line = lines.get(row);
+        char quote = 0;
+        int q = -1;
+        for (int i = 0; i < col && i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (quote == 0 && (ch == '"' || ch == '\'')) { quote = ch; q = i; }
+            else if (quote != 0 && ch == quote) quote = 0;
+            else if (quote == 0 && ch == '#') return false;
+        }
+        if (quote == 0) return false;
+        int depth = 0, open = -1;
+        for (int i = q - 1; i >= 0; i--) {
+            char ch = line.charAt(i);
+            if (ch == ')' || ch == ']' || ch == '}') depth++;
+            else if (ch == '(' || ch == '[' || ch == '{') { if (depth == 0) { open = i; break; } depth--; }
+        }
+        if (open <= 0 || line.charAt(open) != '(') return false;
+        int b = open;
+        while (b > 0 && (wordChar(line.charAt(b - 1)) || line.charAt(b - 1) == '.')) b--;
+        String name = line.substring(b, open);
+        ApiSpec.Api api = ApiSpec.get(name.contains(".") ? name.substring(name.lastIndexOf('.') + 1) : name);
+        if (api == null) return false;
+        int pidx = 0;
+        depth = 0;
+        for (int i = open + 1; i < q; i++) {
+            char ch = line.charAt(i);
+            if (ch == '(' || ch == '[' || ch == '{') depth++;
+            else if (ch == ')' || ch == ']' || ch == '}') depth--;
+            else if (ch == ',' && depth == 0) pidx++;
+        }
+        if (pidx >= api.params.size()) return false;
+        String pn = api.params.get(pidx).name();
+        boolean blocks = pn.equals("block");
+        if (!blocks && !pn.equals("item")) return false;
+        String typed = line.substring(q + 1, col).replace("*", "").toLowerCase();
+        if (typed.startsWith("minecraft:")) typed = typed.substring(10);
+        if (typed.isEmpty() && !force) { closeCompletion(); return true; }
+        List<String> hits = new ArrayList<>();
+        for (String id : ids(blocks)) {
+            String n = id.toLowerCase();
+            if (typed.isEmpty() || n.contains(typed) || (typed.length() >= 3 && subsequence(typed, n))) hits.add(id);
+        }
+        final String t = typed;
+        hits.sort(Comparator.comparingInt((String id) -> id.startsWith(t) ? 0 : id.contains("_" + t) ? 1 : id.contains(t) ? 2 : 3)
+                .thenComparingInt(String::length).thenComparing(x -> x));
+        if (hits.isEmpty() || (hits.size() == 1 && hits.get(0).equals(typed))) { closeCompletion(); return true; }
+        List<Item> out = new ArrayList<>();
+        for (String h : hits) { if (out.size() >= 60) break; out.add(new Item(h, blocks ? "block" : "item", blocks ? 0xFF9CDCFE : 0xFFCE9178, false)); }
+        comp = out;
+        compSel = 0;
+        compScroll = 0;
+        compStart = q + 1;
+        return true;
+    }
+
     private void updateCompletion(boolean force) {
+        if (idCompletion(force)) return;
         String line = lines.get(row);
         int s = col;
         while (s > 0 && wordChar(line.charAt(s - 1))) s--;

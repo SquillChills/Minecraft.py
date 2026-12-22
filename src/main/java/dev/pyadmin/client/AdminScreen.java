@@ -1,6 +1,7 @@
 package dev.pyadmin.client;
 
 import com.google.gson.JsonObject;
+import net.minecraft.world.item.ItemStack;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.pyadmin.client.ClientData.Doc;
 import dev.pyadmin.client.ClientData.NpcInfo;
@@ -409,6 +410,8 @@ public class AdminScreen extends Screen {
 
     @Override
     public void tick() {
+        if (AdminState.followId >= 0 && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
+        syncHands();
         // keep the (spectator) player under the camera so the surrounding chunks stay loaded
         if (++tickCounter % 5 != 0) return;
         double dx = AdminState.fx - sentX, dy = AdminState.fy - sentY, dz = AdminState.fz - sentZ;
@@ -548,7 +551,7 @@ public class AdminScreen extends Screen {
     private static String statusOf(NpcInfo n) {
         if (n.running()) {
             return switch (n.activity()) {
-                case "move_to" -> "WALKING";
+                case "goto" -> "WALKING";
                 case "mine" -> "MINING";
                 case "place" -> "PLACING";
                 case "deposit" -> "DEPOSIT";
@@ -822,7 +825,7 @@ public class AdminScreen extends Screen {
                 "for i in range(1, 9):",
                 "    try:",
                 "        mine(x + i, y, z)",
-                "        move_to(x + i, y, z)",
+                "        goto(x + i, y, z)",
                 "    except NpcError as e:",
                 "        print(\"stuck:\", e)",
                 "        break",
@@ -970,6 +973,28 @@ public class AdminScreen extends Screen {
 
     // ================================================================ hints & onboarding
 
+    private boolean handsSynced, npcWasSwinging;
+
+    /** Feeds the followed worker's held item and swings into the local player, so vanilla's own first-person hand renderer draws them. */
+    private void syncHands() {
+        var p = minecraft.player;
+        if (p == null) return;
+        if (AdminState.followId >= 0 && minecraft.level != null && minecraft.level.getEntity(AdminState.followId) instanceof net.minecraft.world.entity.LivingEntity npc) {
+            var held = npc.getMainHandItem();
+            if (!net.minecraft.world.item.ItemStack.matches(p.getMainHandItem(), held)) p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, held.copy());
+            boolean sw = npc.isSwinging();
+            if (sw && !p.isSwinging()) p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
+            npcWasSwinging = sw;
+            p.firstPersonHandsAndItems().tick(p);   // vanilla skips this for spectators, which would leave the hand lowered out of view
+            if (minecraft.options.getCameraType() != net.minecraft.client.CameraType.FIRST_PERSON) minecraft.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            handsSynced = true;
+        } else if (handsSynced) {
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            if (AdminState.active) minecraft.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            handsSynced = false;
+            npcWasSwinging = false;
+        }
+    }
     private void drawFollowBadge(GuiGraphicsExtractor g) {
         String s = "Esc to return";
         int pw = font.width(s) + 24, x = width / 2 - pw / 2;

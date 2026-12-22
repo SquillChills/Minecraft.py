@@ -63,7 +63,7 @@ public final class NpcApi {
     /** Returns a timed action for this op, or null if the op is instant. */
     public static NpcAction action(String op, JsonObject a) {
         return switch (op) {
-            case "move_to" -> new Actions.Move(i(a, "x"), i(a, "y"), i(a, "z"));
+            case "goto" -> new Actions.Move(i(a, "x"), i(a, "y"), i(a, "z"));
             case "move" -> new Actions.MoveDir(a.get("direction").getAsString(), a.has("steps") ? a.get("steps").getAsInt() : 1);
             case "mine" -> new Actions.Mine(pos(a));
             case "place" -> new Actions.Place(pos(a), item(s(a, "item")));
@@ -72,6 +72,7 @@ public final class NpcApi {
             case "withdraw" -> new Actions.Transfer(false, pos(a),
                     item(s(a, "item")), has(a, "count") ? i(a, "count") : 0);
             case "wait" -> new Actions.Wait(i(a, "ticks"));
+            case "craft" -> new Crafting.Craft(item(s(a, "item")), has(a, "times") ? i(a, "times") : 1);
             default -> null;
         };
     }
@@ -92,6 +93,8 @@ public final class NpcApi {
                 String id = s(a, "item");
                 return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));
             }
+            case "get_cost":
+                return Crafting.getCost(npc, item(s(a, "item")));
             case "say":
                 npc.setSay(s(a, "msg"));
                     dev.pyadmin.net.AdminHandler.log(npc, "[say] " + s(a, "msg"));

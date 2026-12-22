@@ -57,7 +57,7 @@ public final class ApiSpec {
         /** Binds positional + keyword args to named parameters and returns them as JSON. Throws PyError(TypeError). */
         public JsonObject bind(List<Object> args, Map<String, Object> kw) {
             List<Object> a = args;
-            // allow npc.move_to(pos) where pos is an (x, y, z) tuple
+            // allow npc.goto(pos) where pos is an (x, y, z) tuple
             if (a.size() >= 1 && a.get(0) instanceof Interpreter.Tuple t && t.items().size() == 3 && params.size() >= 3
                     && params.get(0).name().equals("x") && params.get(1).name().equals("y") && params.get(2).name().equals("z")) {
                 a = new ArrayList<>(t.items());
@@ -114,7 +114,7 @@ public final class ApiSpec {
     }
 
     static {
-        api("Movement", "move_to", "x:n, y:n, z:n", "(x, y, z)", true,
+        api("Movement", "goto", "x:n, y:n, z:n", "(x, y, z)", true,
                 "Walk to the block at (x, y, z). Returns the position reached. Raises NpcError if there is no path or the target is locked.");
         api("Movement", "move", "direction:s, steps:n?", "(x, y, z)", true,
                 "Walk steps blocks (default 1) in a direction: move(North), move(East, 3). North = -Z, East = +X, South = +Z, West = -X.");
@@ -122,6 +122,10 @@ public final class ApiSpec {
         api("Movement", "surface_y", "x:n, z:n", "int", false, "Height of the top solid block at (x, z).");
         api("Work", "mine", "x:n, y:n, z:n", "dict", true,
                 "Break the block at (x, y, z) (must be within 6 blocks). Drops go to the inventory. Returns {item: count}.");
+        api("Work", "craft", "item:s, times:n?", "dict", true,
+                "Craft an item from the inventory (times batches, default 1). 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns {item: count made}."); 
+        api("Work", "get_cost", "item:s", "dict", false,
+                "The materials one craft of item costs, as {item: count}. Any matching variant (e.g. any planks) is accepted by craft().");
         api("Work", "place", "x:n, y:n, z:n, item:s", "None", true,
                 "Place a block from the inventory at (x, y, z) (within 6 blocks).");
         api("Work", "deposit", "x:n, y:n, z:n, item:s?, count:n?", "int", true,

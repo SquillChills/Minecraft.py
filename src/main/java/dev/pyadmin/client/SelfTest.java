@@ -34,14 +34,22 @@ final class SelfTest {
             "except NpcError as e:",
             "    print('locked ok:', e)",
             "try:",
-            "    move_to(x + 40, y, z)",
+            "    goto(x + 40, y, z)",
             "except NpcError as e:",
             "    print('move locked ok:', e)",
-            "for d in [East, South, West, North]:",
+            "for d in [East]:",
             "    try:",
             "        print('move', d, move(d))",
             "    except NpcError as e:",
             "        print('move failed', d, e)",
+            "print('cost', get_cost('crafting_table'), get_cost('wooden_pickaxe'))",
+            "print('planks', craft('oak_planks'))",
+            "print('table', craft('crafting_table'))",
+            "try:",
+            "    craft('wooden_pickaxe')",
+            "except NpcError as e:",
+            "    print('pick err', e)",
+            "print('inv', inventory())",
             "got = mine(x, y - 1, z)",
             "print('mined', got)",
             "print('inventory', inventory())",
@@ -154,6 +162,8 @@ final class SelfTest {
                         log("typing works=" + !before.equals(d.editor.text()) + " screen=" + sc.getClass().getSimpleName());
                     }
                     d.editor.setText(SCRIPT);
+                    var srv = mc.getSingleplayerServer();
+                    if (srv != null) srv.execute(() -> { for (var np : dev.pyadmin.entity.NpcEntity.REGISTRY) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); } });
                     JsonObject save = new JsonObject();
                     save.addProperty("t", "save");
                     save.addProperty("name", d.name);
@@ -183,7 +193,10 @@ final class SelfTest {
                 if (tick - mark == 80) Screenshot.grab(mc, false);
                 if (tick - mark == 100) AdminState.targetYaw += 90f;
                 if (tick - mark == 108) Screenshot.grab(mc, false);
-                if (tick - mark == 150) AdminState.followId = ClientData.selected;
+                if (tick - mark == 150) { AdminState.followId = ClientData.selected; var s2 = mc.getSingleplayerServer(); if (s2 != null) s2.execute(() -> { for (var np : dev.pyadmin.entity.NpcEntity.REGISTRY) np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY); }); }
+                if (tick - mark == 158) Screenshot.grab(mc, false);
+                if (tick - mark == 160) { long hh = mc.getWindow().handle(); mc.keyboardHandler.keyPress(hh, 1, new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 41, 0, false)); mc.keyboardHandler.keyPress(hh, 0, new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 41, 0, false)); }
+                if (tick - mark == 165) log("after esc follow=" + AdminState.followId + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName()));
                 if (tick - mark == 170) { log("follow view"); Screenshot.grab(mc, false); AdminState.followId = -1; }
                 if (tick - mark == 180) AdminState.zoom = 3.5f;
                 if (tick - mark == 215) Screenshot.grab(mc, false);

@@ -294,11 +294,11 @@ public final class ScriptSession implements Interpreter.Host {
     private static Object convert(String op, JsonElement e) {
         if (e == null || e.isJsonNull()) return null;
         switch (op) {
-            case "pos", "move_to", "move" -> {
+            case "pos", "goto", "move" -> {
                 JsonObject o = e.getAsJsonObject();
                 return tuple(o.get("x").getAsLong(), o.get("y").getAsLong(), o.get("z").getAsLong());
             }
-            case "mine", "inventory" -> {
+            case "mine", "inventory", "craft", "get_cost" -> {
                 Map<Object, Object> m = new LinkedHashMap<>();
                 for (var en : e.getAsJsonObject().entrySet()) m.put(en.getKey(), en.getValue().getAsLong());
                 return m;

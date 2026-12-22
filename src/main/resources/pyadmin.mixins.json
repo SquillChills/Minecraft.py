@@ -4,7 +4,8 @@
   "package": "dev.pyadmin.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "ChunkMapMixin"
+    "ChunkMapMixin",
+    "MultiNoiseBiomeSourceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -52,7 +52,7 @@ public class PyAdminMod implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             if (DevWorld.isDeveloper(server)) {
                 AdminHandler.send(handler.getPlayer(), AdminHandler.devMessage());
-                if (ChunkLock.active()) ChunkLock.ensureInitial(handler.getPlayer());
+                if (ChunkLock.active()) ChunkLock.ensureInitial(handler.getPlayer(), true);
                 AdminHandler.send(handler.getPlayer(), ChunkLock.message());
             }
         });

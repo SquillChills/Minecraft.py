@@ -19,6 +19,6 @@ public abstract class ChunkMapMixin {
     @Inject(method = "markChunkPendingToSend(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/chunk/LevelChunk;)V",
             at = @At("HEAD"))
     private static void pyadmin$initial(ServerPlayer player, LevelChunk chunk, CallbackInfo ci) {
-        if (ChunkLock.active()) ChunkLock.ensureInitial(player);
+        if (ChunkLock.active()) ChunkLock.ensureInitial(player, false);
     }
 }

@@ -38,6 +38,7 @@ public final class ChunkLock {
         server = s;
         UNLOCKED.clear();
         active = DevWorld.isDeveloper(s);
+        BiomePicker.setSeed(s.getWorldGenSettings().options().seed());
         PyAdminMod.LOG.info("ChunkLock.load: developer={}", active);
         if (!active) return;
         try {
@@ -78,15 +79,70 @@ public final class ChunkLock {
         return isUnlocked((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
     }
 
-    /** The first admin to be sent chunks picks the starting chunk. */
-    public static void ensureInitial(ServerPlayer p) {
+    /**
+     * The first admin to be sent chunks picks the starting chunk: the nearest chunk whose biome grows trees, because logs are
+     * the only way to start the game. With {@code verify} the generated chunk is checked for real logs (and given a few
+     * trees if it somehow has none).
+     */
+    public static void ensureInitial(ServerPlayer p, boolean verify) {
         if (!active || !UNLOCKED.isEmpty()) return;
-        ChunkPos c = p.chunkPosition();
-        PyAdminMod.LOG.info("ChunkLock: initial chunk {}", c);
-        UNLOCKED.add(ChunkPos.pack(c.x(), c.z()));
+        ChunkPos here = p.chunkPosition();
+        int bx = here.x(), bz = here.z();
+        int best = Integer.MAX_VALUE;
+        int cx = bx, cz = bz;
+        boolean found = false;
+        java.util.List<int[]> cands = new java.util.ArrayList<>();
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) if (BiomePicker.hasLogs(bx + dx, bz + dz)) cands.add(new int[]{dx * dx + dz * dz, bx + dx, bz + dz});
+        cands.sort(java.util.Comparator.comparingInt(a -> a[0]));
+        for (int[] c : cands) {
+            if (!verify || countLogs(p.level().getChunk(c[1], c[2])) >= 4) {
+                cx = c[1];
+                cz = c[2];
+                found = true;
+                break;
+            }
+        }
+        if (!found && !cands.isEmpty()) {
+            cx = cands.get(0)[1];
+            cz = cands.get(0)[2];
+            if (verify) plantTrees(p.level().getChunk(cx, cz));
+        }
+        PyAdminMod.LOG.info("ChunkLock: initial chunk [{}, {}] biome={} (player in [{}, {}])", cx, cz, BiomePicker.nameFor(cx, cz), bx, bz);
+        UNLOCKED.add(ChunkPos.pack(cx, cz));
         save();
     }
 
+    private static int countLogs(LevelChunk chunk) {
+        int n = 0;
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int top = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z);
+                for (int y = top - 1; y > top - 16 && y > chunk.getMinY(); y--) {
+                    m.set(chunk.getPos().getMinBlockX() + x, y, chunk.getPos().getMinBlockZ() + z);
+                    if (chunk.getBlockState(m).is(net.minecraft.tags.BlockTags.LOGS)) n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** Safety net: a few small oak trees so the starting chunk can never be log-less. */
+    private static void plantTrees(LevelChunk chunk) {
+        var level = chunk.getLevel();
+        int[][] spots = {{4, 4}, {11, 5}, {7, 11}};
+        for (int[] s : spots) {
+            int x = chunk.getPos().getMinBlockX() + s[0], z = chunk.getPos().getMinBlockZ() + s[1];
+            int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            for (int i = 0; i < 5; i++) level.setBlock(new BlockPos(x, y + i, z), net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState(), 2);
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = 3; dy <= 5; dy++) {
+                    BlockPos p = new BlockPos(x + dx, y + dy, z + dz);
+                    if (level.getBlockState(p).isAir()) level.setBlock(p, net.minecraft.world.level.block.Blocks.OAK_LEAVES.defaultBlockState(), 2);
+                }
+            }
+        }
+    }
     /** Unlocks one more chunk and starts sending it to everyone who can see it. */
     public static void unlock(int cx, int cz) {
         if (!active || server == null || !UNLOCKED.add(ChunkPos.pack(cx, cz))) return;

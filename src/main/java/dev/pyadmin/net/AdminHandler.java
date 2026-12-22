@@ -162,8 +162,6 @@ public final class AdminHandler {
         n.snapTo(x, y, z, 0, 0);
         n.setNpcName(name);
         n.setPersistenceRequired();
-        n.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
-        n.setDropChance(EquipmentSlot.MAINHAND, 0f);
         int guard = 0;
         while (!w.noCollision(n) && guard++ < 24) n.setPos(x, n.getY() + 1, z);
         w.addFreshEntity(n);
