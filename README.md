@@ -163,6 +163,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `block_at(x, y, z)` | Block id at a position, e.g. `"minecraft:stone"`. |
 | `inventory()` | Everything carried, as `{item: count}`. |
 | `count(item)` | How many of an item the worker carries. |
+| `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. `mine` and `place` reach up to 6. |
 | `health()` | The worker's health (20.0 is full). |
 
 ### Utility

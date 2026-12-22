@@ -314,7 +314,7 @@ public final class ScriptSession implements Interpreter.Host {
                 }
                 return l;
             }
-            case "health" -> {
+            case "health", "distance" -> {
                 return e.getAsDouble();
             }
             case "block_at" -> {

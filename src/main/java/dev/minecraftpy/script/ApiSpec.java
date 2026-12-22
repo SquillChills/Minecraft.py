@@ -140,6 +140,8 @@ public final class ApiSpec {
         api("Senses", "block_at", "x:n, y:n, z:n", "str", false, "The block id at (x, y, z), e.g. \"minecraft:stone\".");
         api("Senses", "inventory", "", "dict", false, "Everything the NPC carries as {item: count}.");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
+        api("Senses", "distance", "x:n, y:n, z:n", "float", false,
+                "Distance in blocks from the NPC to the centre of the block at (x, y, z). mine() and place() reach up to 6.");
         api("Senses", "health", "", "float", false, "The NPC's health (20.0 is full).");
         api("Utility", "say", "msg", "None", false, "Show a message in the console.");
         api("Utility", "wait", "seconds:n?", "None", true, "Pause the script for some seconds (default 1).");
