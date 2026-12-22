@@ -109,6 +109,9 @@ public final class CodeEditor {
 
     public int lineCount() { return lines.size(); }
 
+    /** Text of a line (1-based), or "" when out of range. */
+    public String lineText(int line) { return line >= 1 && line <= lines.size() ? lines.get(line - 1).strip() : ""; }
+
     public int cursorRow() { return row + 1; }
 
     public int cursorCol() { return col + 1; }

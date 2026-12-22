@@ -118,6 +118,13 @@ public final class ScriptStore {
         if (validName(n)) Files.deleteIfExists(file(n));
     }
 
+    /** Moves a script file (both names must be valid; the caller checks the target is free). */
+    public static void rename(String from, String to) throws IOException {
+        if (!validName(from) || !validName(to)) throw new IOException("invalid script name");
+        Files.createDirectories(file(to).getParent());
+        Files.move(file(from), file(to));
+    }
+
     public static void write(String name, String source) throws IOException {
         Files.createDirectories(file(name).getParent());
         Files.writeString(file(name), source, StandardCharsets.UTF_8);

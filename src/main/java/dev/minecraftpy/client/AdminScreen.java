@@ -63,6 +63,46 @@ public class AdminScreen extends Screen {
     private boolean filesOpen = true;
     private float filesAnim = 1f, conAnim = 1f, leftAnim = 1f, dockAnim = 1f;
     private boolean workersOpen = true, examplesOpen = true;
+    private int renWorker = -1;
+    private String renScript, renBuf = "";
+    private boolean renaming() { return renWorker >= 0 || renScript != null; }
+
+    private void startRenameWorker(NpcInfo n) { renScript = null; renWorker = n.id(); renBuf = n.name(); filterFocused = false; editorFocused = false; }
+
+    private void startRenameScript(String name) { renWorker = -1; renScript = name; renBuf = name.substring(name.indexOf('/') + 1); filterFocused = false; editorFocused = false; }
+
+    private void commitRename() {
+        String to = renBuf.strip();
+        JsonObject o = new JsonObject();
+        if (renWorker >= 0) {
+            NpcInfo n = null;
+            for (NpcInfo i : ClientData.npcs) if (i.id() == renWorker) n = i;
+            if (n != null && !to.isEmpty() && !to.equals(n.name())) {
+                o.addProperty("t", "rename_worker");
+                o.addProperty("id", renWorker);
+                o.addProperty("name", to);
+                AdminState.send(o);
+            }
+        } else if (renScript != null) {
+            String cur = renScript.substring(renScript.indexOf('/') + 1);
+            if (!to.isEmpty() && !to.equals(cur)) {
+                o.addProperty("t", "rename_script");
+                o.addProperty("name", renScript);
+                o.addProperty("to", to);
+                AdminState.send(o);
+            }
+        }
+        renWorker = -1;
+        renScript = null;
+    }
+
+    private void drawRenameBox(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        Ui.rrect(g, x - 1, y - 1, w + 2, h + 2, 4, Ui.ACCENT);
+        Ui.rrect(g, x, y, w, h, 3, 0xFF101015);
+        String shown = font.plainSubstrByWidth(renBuf, w - 8);
+        g.text(font, shown, x + 4, y + (h - 8) / 2, Ui.TEXT, false);
+        if ((System.currentTimeMillis() / 500) % 2 == 0) g.fill(x + 4 + font.width(shown), y + 2, x + 5 + font.width(shown), y + h - 2, Ui.TEXT);
+    }
     private boolean leftVis() { return leftAnim >= 0.5f; }
     private boolean dockVis() { return dockAnim >= 0.5f; }
     private long animNanos = System.nanoTime();
@@ -109,7 +149,7 @@ public class AdminScreen extends Screen {
     /** Tells the window to deliver text input (SDL only sends characters while a text field is "capturing"). */
     @Override
     public boolean isInputCaptured() {
-        return filterFocused || (editorFocused && !docsOpen && currentDoc() != null);
+        return filterFocused || renaming() || (editorFocused && !docsOpen && currentDoc() != null);
     }
 
     @Override
@@ -203,6 +243,12 @@ public class AdminScreen extends Screen {
         int key = event.key();
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen key={} focused={} doc={} docsOpen={} follow={} sel={}", key, editorFocused, doc != null, docsOpen, AdminState.followId, ClientData.selected);
+        if (renaming()) {
+            if (key == InputConstants.KEY_ESCAPE) { renWorker = -1; renScript = null; }
+            else if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) commitRename();
+            else if (key == InputConstants.KEY_BACKSPACE && !renBuf.isEmpty()) renBuf = renBuf.substring(0, renBuf.length() - 1);
+            return true;
+        }
         if (filterFocused) {
             if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) filterFocused = false;
             else if (key == InputConstants.KEY_BACKSPACE && !fileFilter.isEmpty()) { fileFilter = fileFilter.substring(0, fileFilter.length() - 1); filesScroll = 0; }
@@ -248,6 +294,11 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (renaming()) {
+            int cp = event.codepoint();
+            if (renBuf.length() < 40 && (cp == '_' || cp == '-' || (cp < 128 && Character.isLetterOrDigit(cp)))) renBuf += (char) cp;
+            return true;
+        }
         if (filterFocused) {
             int cp = event.codepoint();
             if (cp >= 32 && cp != 127 && fileFilter.length() < 30) { fileFilter += new String(Character.toChars(cp)); filesScroll = 0; }
@@ -289,6 +340,8 @@ public class AdminScreen extends Screen {
         }
         if (!event.isLeftMouse()) return false;
         filterFocused = false;
+        renWorker = -1;
+        renScript = null;
         double x = event.x(), y = event.y();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen click x={} y={} dockX={} conY={} doc={} sel={}", (int) event.x(), (int) event.y(), dockX, conY, currentDoc() != null, ClientData.selected);
         long now = System.currentTimeMillis();
@@ -314,6 +367,7 @@ public class AdminScreen extends Screen {
         if (clicked != null) {
             ClientData.selected = clicked.id();
             consoleScroll = 0;
+            if (clickCount >= 2) startRenameWorker(clicked);
             return true;
         }
         Doc doc = currentDoc();
@@ -522,7 +576,6 @@ public class AdminScreen extends Screen {
         if (AdminState.followId < 0) drawWorldOverlay(g);
         pickHover();
         drawHoverBox(g);
-        if (AdminState.followId >= 0) drawFollowBadge(g);
         g.enableScissor(0, 0, leftW, height);
         drawRoster(g);
         if (leftAnim > 0.05f) drawFiles(g);
@@ -535,7 +588,6 @@ public class AdminScreen extends Screen {
         if (!optSynced) { optSynced = true; sendOptions(); }
         if (dockOpen && dockAnim > 0.99f) drawGrips(g);
         if (rosterOpen && leftAnim > 0.99f) drawLeftGrip(g);
-        drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
         if (tip == null) drawHoverTip(g);
         drawTip(g);
@@ -580,14 +632,17 @@ public class AdminScreen extends Screen {
         int top = cy + 46, rh = 16;
         List<String> list = new ArrayList<>();
         String q = fileFilter.toLowerCase();
-        for (String folder : new String[]{"workers/", "examples/"}) {
+        for (String folder : new String[]{"workers/", "", "examples/"}) {
+            if (folder.isEmpty()) {
+                for (String s : ClientData.scripts) if (!s.contains("/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
+                continue;
+            }
             boolean head = false;
             for (String s : ClientData.scripts) if (s.startsWith(folder) && (q.isEmpty() || s.toLowerCase().contains(q))) {
                 if (!head) { list.add(folder); head = true; }
                 if ((folder.equals("workers/") ? workersOpen : examplesOpen) || !q.isEmpty()) list.add(s);
             }
         }
-        for (String s : ClientData.scripts) if (!s.contains("/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
         int cap = Math.max(1, (bottom - top) / rh);
         filesScroll = Math.max(0, Math.min(filesScroll, Math.max(0, list.size() - cap)));
         if (list.isEmpty()) g.text(font, ClientData.scripts.isEmpty() ? "No scripts yet" : "No matches", cx + 12, top + 2, Ui.DIM, false);
@@ -611,10 +666,11 @@ public class AdminScreen extends Screen {
             boolean hover = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
             if (active) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, Ui.alpha(Ui.ACCENT, 0x40));
             else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
-            g.text(font, font.plainSubstrByWidth(label + ".py", cw - 40 - (wf ? 8 : 0)), cx + 12 + (wf ? 8 : 0), y + 4, active ? Ui.TEXT : Ui.DIM, false);
+            if (name.equals(renScript)) drawRenameBox(g, cx + 10 + (wf ? 8 : 0), y + 1, cw - 28 - (wf ? 8 : 0), rh - 3);
+            else g.text(font, font.plainSubstrByWidth(label + ".py", cw - 40 - (wf ? 8 : 0)), cx + 12 + (wf ? 8 : 0), y + 4, active ? Ui.TEXT : Ui.DIM, false);
             boolean armedDel = name.equals(fileArm) && System.currentTimeMillis() - fileArmAt < 2500;
             if (hover && tip == null) tip = name.startsWith("workers/") ? "Worker script (deleted with its worker)" : (wf ? "Example: read-only reference, import it from a worker script" : "Reference script: open it, or import it from a worker script");
-            if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
+            if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> { if (clickCount >= 2 && !name.startsWith("examples/")) startRenameScript(name); else openFile(name); }));
             if (!wf && (hover || armedDel) && y + rh <= bottom) {
                 int rx = cx + cw - 20, ry = y + 2;
                 boolean xh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < bottom;
@@ -1060,7 +1116,7 @@ public class AdminScreen extends Screen {
 
     // ================================================================ roster
 
-    private static final int CARD_H = 40;
+    private static final int CARD_H = 54;
 
     private int rosterTop() { return M + 38; }
 
@@ -1121,9 +1177,26 @@ public class AdminScreen extends Screen {
             int rmx = x0 + w - 6 - 18, vwx = rmx - 4 - 24;
             int tx = x0 + 34;
             int nameW = (showBtns ? vwx - 4 : x0 + w - 6) - tx;
-            g.text(font, font.plainSubstrByWidth(n.name(), nameW), tx, y + 6, Ui.TEXT, false);
+            if (renWorker == nid) drawRenameBox(g, tx - 3, y + 3, nameW + 3, 13);
+            else g.text(font, font.plainSubstrByWidth(n.name(), nameW), tx, y + 6, Ui.TEXT, false);
             g.fill(tx, y + 20, tx + 4, y + 24, sc);
             g.text(font, font.plainSubstrByWidth(statusOf(n), nameW - 8), tx + 8, y + 18, sc, false);
+            if (n.running() && n.line() > 0) {
+                // the line of code this worker is executing right now
+                ClientData.Doc rd = ClientData.DOCS.get(nid);
+                if (rd == null && ClientData.REQUESTED.add(nid)) {
+                    JsonObject ro = new JsonObject();
+                    ro.addProperty("t", "get_script");
+                    ro.addProperty("id", nid);
+                    ro.addProperty("name", scriptNameOf(n));
+                    AdminState.send(ro);
+                }
+                String src = rd != null && rd.name.equals(n.script()) ? rd.editor.lineText(n.line()) : "";
+                Ui.rrect(g, x0 + 6, y + 34, w - 12, 12, 3, 0xFF101015);
+                String ln = n.line() + "  ";
+                g.text(font, ln, x0 + 10, y + 36, Ui.ACCENT, false);
+                g.text(font, font.plainSubstrByWidth(src, w - 24 - font.width(ln)), x0 + 10 + font.width(ln), y + 36, Ui.DIM, false);
+            }
             if (showBtns && my < rosterBottom()) {
                 int cardBg = sel ? 0xFF24242E : (hover ? 0xFF1E1E26 : 0xFF18181F);
                 // view-through-the-worker's-eyes button

@@ -23,7 +23,7 @@ public final class ClientData {
 
     /** An open script: one per NPC, kept (with unsaved edits) while the world is open. */
     public static final class Doc {
-        public final String name;
+        public String name;
         public final CodeEditor editor;
 
         Doc(String name, String src) {
@@ -111,6 +111,10 @@ public final class ClientData {
                 List<String> names = new ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("names")) names.add(e.getAsString());
                 scripts = names;
+            }
+            case "renamed" -> {
+                String from = o.get("from").getAsString(), to = o.get("to").getAsString();
+                for (Doc d : DOCS.values()) if (d.name.equals(from)) d.name = to;
             }
             case "script" -> {
                 int id = o.get("id").getAsInt();

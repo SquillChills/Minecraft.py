@@ -119,6 +119,29 @@ public final class AdminHandler {
                     NpcEntity n = find(o.get("id").getAsInt());
                     if (n != null) ScriptSession.stopFor(n, "stopped by admin");
                 }
+                case "rename_worker" -> {
+                    NpcEntity n = find(o.get("id").getAsInt());
+                    if (n != null) renameWorker(p, n, o.get("name").getAsString().strip());
+                }
+                case "rename_script" -> {
+                    String from = o.get("name").getAsString(), to = o.get("to").getAsString().strip();
+                    if (ScriptStore.isWorkerScript(from)) {
+                        // a worker script and its worker share one name: renaming either renames both
+                        NpcEntity owner = null;
+                        for (NpcEntity n : NpcEntity.REGISTRY) if ((ScriptStore.WORKER_DIR + n.getNpcName().toLowerCase()).equals(from)) owner = n;
+                        if (owner == null) log(p, -1, "No worker owns '" + from + "'.");
+                        else renameWorker(p, owner, to);
+                    } else if (from.startsWith(ScriptStore.EXAMPLES_DIR)) {
+                        log(p, -1, "Example scripts cannot be renamed.");
+                    } else if (!ScriptStore.validName(to) || to.contains("/")) {
+                        log(p, -1, "Invalid script name '" + to + "' (letters, digits, _ and - only).");
+                    } else if (ScriptStore.exists(to)) {
+                        log(p, -1, "A script named '" + to + "' already exists.");
+                    } else if (ScriptStore.exists(from)) {
+                        ScriptStore.rename(from, to);
+                        broadcastRename(from, to);
+                    }
+                }
                 case "remove" -> {
                     NpcEntity n = find(o.get("id").getAsInt());
                     if (n != null) {
@@ -135,6 +158,45 @@ public final class AdminHandler {
             log(p, -1, "Could not save script: " + e.getMessage());
         } catch (RuntimeException e) {
             log(p, -1, "Bad admin command: " + e);
+        }
+    }
+
+    /** Renames a worker together with its own script file so the two always match. */
+    private static void renameWorker(ServerPlayer p, NpcEntity n, String to) throws IOException {
+        String old = n.getNpcName();
+        if (!ScriptStore.validName(to) || to.contains("/")) {
+            log(p, n.getId(), "Invalid worker name '" + to + "' (letters, digits, _ and - only).");
+            return;
+        }
+        if (to.equals(old)) return;
+        for (NpcEntity o : NpcEntity.REGISTRY) {
+            if (o != n && o.getNpcName().equalsIgnoreCase(to)) {
+                log(p, n.getId(), "There is already a worker named '" + to + "'.");
+                return;
+            }
+        }
+        String from = ScriptStore.WORKER_DIR + old.toLowerCase(), dest = ScriptStore.WORKER_DIR + to.toLowerCase();
+        if (!from.equals(dest)) {
+            if (ScriptStore.exists(dest)) {
+                log(p, n.getId(), "A worker script named '" + to.toLowerCase() + "' already exists.");
+                return;
+            }
+            if (ScriptStore.exists(from)) ScriptStore.rename(from, dest);
+            for (NpcEntity o : NpcEntity.REGISTRY) if (o.getScriptName().equals(from)) o.setScriptName(dest);
+        }
+        n.setNpcName(to);
+        if (!from.equals(dest)) broadcastRename(from, dest);
+        else for (ServerPlayer ap : adminPlayers()) sendScripts(ap);
+    }
+
+    private static void broadcastRename(String from, String to) {
+        JsonObject m = new JsonObject();
+        m.addProperty("t", "renamed");
+        m.addProperty("from", from);
+        m.addProperty("to", to);
+        for (ServerPlayer ap : adminPlayers()) {
+            send(ap, m);
+            sendScripts(ap);
         }
     }
 
