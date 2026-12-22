@@ -199,12 +199,16 @@ final class SelfTest {
                 if (tick - mark == 165) log("after esc follow=" + AdminState.followId + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName()));
                 if (tick - mark == 170) { log("follow view"); Screenshot.grab(mc, false); AdminState.followId = -1; }
                 if (tick - mark == 180) AdminState.zoom = 3.5f;
+                if (tick - mark == 182) { var s3 = mc.getSingleplayerServer(); if (s3 != null) s3.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { var b = np.blockPosition(); for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 2; dy++) { if (dx == 0 && dz == 0 && dy < 2) continue; np.level().setBlock(b.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3); } } }); log("silhouette test: NPC enclosed in stone"); }
                 if (tick - mark == 215) Screenshot.grab(mc, false);
                 if (tick - mark == 225) {
                     int gw = mc.getWindow().getGuiScaledWidth();
                     int cardL = Math.max(130, Math.min(170, (int) (gw * 0.16)));
                     log("click result=" + mc.gui.screen().mouseClicked(new net.minecraft.client.input.MouseButtonEvent(8 + cardL - 17, 25, new net.minecraft.client.input.MouseButtonInfo(1, 0)), false) + " at " + (8 + cardL - 17) + ",25 gw=" + gw);
                 }
+                if (tick - mark == 228) { try { var fd = mc.gui.screen().getClass().getDeclaredField("dockOpen"); fd.setAccessible(true); fd.set(mc.gui.screen(), false); log("dock collapsed"); } catch (Throwable t) { log("dock err " + t); } }
+                if (tick - mark == 236) Screenshot.grab(mc, false);
+                if (tick - mark == 238) { try { var fd = mc.gui.screen().getClass().getDeclaredField("dockOpen"); fd.setAccessible(true); fd.set(mc.gui.screen(), true); } catch (Throwable t) { } }
                 if (tick - mark == 240) { try { var fl = mc.gui.screen().getClass().getDeclaredField("rosterOpen"); fl.setAccessible(true); log("rosterOpen=" + fl.get(mc.gui.screen()) + " screen=" + mc.gui.screen().getClass().getSimpleName()); } catch (Throwable t) { log("refl " + t); } }
                 if (tick - mark == 245) Screenshot.grab(mc, false);
                 if (tick - mark == 270) {

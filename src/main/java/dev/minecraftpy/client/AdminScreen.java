@@ -58,6 +58,7 @@ public class AdminScreen extends Screen {
     private boolean knownInit;
     private int dbg;
     private boolean rosterOpen = true;
+    private boolean dockOpen = true;
     private String tip;
     private boolean textOn;
 
@@ -226,20 +227,20 @@ public class AdminScreen extends Screen {
     public boolean charTyped(CharacterEvent event) {
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen char={} focused={} doc={} docsOpen={}", event.codepoint(), editorFocused, doc != null, docsOpen);
-        if (!editorFocused && doc != null && !docsOpen && AdminState.followId < 0 && mx >= dockX && my < conY) editorFocused = true;
+        if (!editorFocused && doc != null && !docsOpen && dockOpen && AdminState.followId < 0 && mx >= dockX && my < conY) editorFocused = true;
         if (editorFocused && doc != null && !docsOpen) return doc.editor.charTyped(event.codepoint());
         return super.charTyped(event);
     }
 
     private boolean inUi(double x, double y) {
-        return y < TOP_H || (x < leftW && (rosterOpen || y < M + 44)) || x >= dockX - M;
+        return y < TOP_H || (x < leftW && (rosterOpen || y < M + 44)) || (x >= dockX - M && (dockOpen || y < edY + edH + M));
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
         if (AdminState.followId >= 0) return true;
         Doc doc = currentDoc();
-        if (x >= dockX && y >= TOP_H) {
+        if (dockOpen && x >= dockX && y >= TOP_H) {
             if (y >= conY) { consoleScroll = Math.max(0, consoleScroll + (int) Math.signum(v) * 3); return true; }
             if (docsOpen) { docsScroll = Math.max(0, docsScroll - (int) (v * 24)); return true; }
             if (doc != null) return doc.editor.mouseScrolled(x, y, v, InputConstants.isKeyDown(InputConstants.KEY_LSHIFT));
@@ -272,8 +273,8 @@ public class AdminScreen extends Screen {
             }
         }
         // roster
-        if (x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
-        if (x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
+        if (dockOpen && x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
+        if (dockOpen && x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
         NpcInfo clicked = rosterAt(x, y);
         if (clicked != null) {
             ClientData.selected = clicked.id();
@@ -281,7 +282,7 @@ public class AdminScreen extends Screen {
             return true;
         }
         Doc doc = currentDoc();
-        if (x >= dockX && y >= TOP_H) {
+        if (dockOpen && x >= dockX && y >= TOP_H) {
             if (docsOpen && y < conY) {
                 for (DocHit dh : docHits) {
                     if (Ui.in(x, y, dh.x(), dh.y(), dh.w(), dh.h())) {
@@ -433,12 +434,13 @@ public class AdminScreen extends Screen {
         leftW = cardL + M * 2;
         dockW = dockWPref > 0 ? Math.max(220, Math.min(dockWPref, width - M * 2 - 120 - 36)) : Math.max(260, Math.min(460, (int) (width * 0.40)));
         if (leftW + dockW + M > width - 110) dockW = Math.max(200, width - 110 - leftW - M);
+        if (!dockOpen) dockW = 36;
         dockX = width - M - dockW;
         int bodyH = height - M * 2;
         conH = conHPref > 0 ? Math.max(60, Math.min(conHPref, bodyH - 140)) : Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
         conY = height - M - conH;
         edY = M;
-        edH = conY - 6 - edY;
+        edH = dockOpen ? conY - 6 - edY : 44;
         hintY = height - M - 20;
         AdminState.centerX = (leftW + dockX - M) / 2f / width;
         AdminState.centerY = (TOP_H + hintY) / 2f / height;
@@ -471,9 +473,10 @@ public class AdminScreen extends Screen {
             return;
         }
         drawRoster(g);
-        drawDock(g, sel);
-        drawConsole(g, sel);
-        drawGrips(g);
+        if (!dockOpen) editorFocused = false;
+        if (dockOpen) drawDock(g, sel); else drawDockTab(g, sel);
+        if (dockOpen) drawConsole(g, sel);
+        if (dockOpen) drawGrips(g);
         drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
         drawTip(g);
@@ -740,11 +743,22 @@ public class AdminScreen extends Screen {
 
     // ================================================================ dock (editor / docs)
 
+    private void drawDockTab(GuiGraphicsExtractor g, NpcInfo sel) {
+        int cx = dockX, cy = edY, cw = dockW, ch = edH;
+        Ui.card(g, cx, cy, cw, ch);
+        if (Ui.in(mx, my, cx, cy, cw, ch)) { Ui.rrect(g, cx + 3, cy + 3, cw - 6, ch - 6, 6, 0x20FFFFFF); tip = "Show editor"; }
+        g.text(font, "<>", cx + cw / 2 - font.width("<>") / 2, cy + 12, Ui.TEXT, false);
+        g.text(font, "<", cx + cw / 2 - 2, cy + 30, Ui.DIM, false);
+        btns.add(new Btn(cx, cy, cw, ch, () -> dockOpen = true));
+    }
+
     private void drawDock(GuiGraphicsExtractor g, NpcInfo sel) {
         Ui.card(g, dockX, edY, dockW, edH);
         Doc doc = currentDoc();
         boolean ready = sel != null && doc != null;
         int bh = 18, by = edY + 8, bw = 26;
+        button(g, dockX + 8, by, 22, bh, ">", Ui.DIM, false, true, () -> { dockOpen = false; editorFocused = false; });
+        if (Ui.in(mx, my, dockX + 8, by, 22, bh)) tip = "Collapse";
         int bx = dockX + dockW - 8 - bw;
         symButton(g, bx, by, bw, bh, 3, Ui.PURPLE, docsOpen, true, docsOpen ? "Back to code (F1)" : "API docs (F1)", () -> docsOpen = !docsOpen);
         bx -= bw + 4;
@@ -755,9 +769,9 @@ public class AdminScreen extends Screen {
         symButton(g, bx, by, bw, bh, 0, Ui.GREEN, true, ready, "Run (Ctrl+Enter)", this::runSelected);
         bx += 0;
         String title = sel == null ? "No worker selected" : (doc == null ? "Loading..." : doc.name + ".py");
-        String shown = bx - dockX - 28 < 36 ? "" : font.plainSubstrByWidth(title, bx - dockX - 28);
-        g.text(font, shown, dockX + 12, edY + 13, doc != null ? Ui.TEXT : Ui.DIM, false);
-        if (doc != null && doc.editor.dirty) Ui.rrect(g, dockX + 12 + font.width(shown) + 5, edY + 14, 5, 5, 2, Ui.AMBER);
+        String shown = bx - dockX - 56 < 36 ? "" : font.plainSubstrByWidth(title, bx - dockX - 56);
+        g.text(font, shown, dockX + 38, edY + 13, doc != null ? Ui.TEXT : Ui.DIM, false);
+        if (doc != null && doc.editor.dirty) Ui.rrect(g, dockX + 38 + font.width(shown) + 5, edY + 14, 5, 5, 2, Ui.AMBER);
 
         int ex = dockX + 6, ey = edY + 34, ew = dockW - 12, wh = edH - 34 - 24;
         Ui.well(g, ex, ey, ew, wh);

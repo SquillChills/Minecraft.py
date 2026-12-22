@@ -22,6 +22,13 @@ public class NpcRenderer extends HumanoidMobRenderer<NpcEntity, HumanoidRenderSt
     }
 
     @Override
+    public void submit(HumanoidRenderState state, com.mojang.blaze3d.vertex.PoseStack pose,
+                       net.minecraft.client.renderer.SubmitNodeCollector collector,
+                       net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+        super.submit(state, pose, Silhouette.wrap(collector, this.model, TEXTURE), camera);
+    }
+
+    @Override
     public Identifier getTextureLocation(HumanoidRenderState state) {
         return TEXTURE;
     }
