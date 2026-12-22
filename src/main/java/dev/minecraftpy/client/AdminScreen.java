@@ -61,7 +61,9 @@ public class AdminScreen extends Screen {
     private boolean dockOpen = true;
     private boolean consoleOpen = true;
     private boolean filesOpen = true;
-    private float filesAnim = 1f, conAnim = 1f;
+    private float filesAnim = 1f, conAnim = 1f, leftAnim = 1f, dockAnim = 1f;
+    private boolean leftVis() { return leftAnim >= 0.5f; }
+    private boolean dockVis() { return dockAnim >= 0.5f; }
     private long animNanos = System.nanoTime();
     private int cardLPref = -1, filesHPref = -1;
     private boolean resizeL, resizeF, filterFocused, rotDrag;
@@ -126,7 +128,7 @@ public class AdminScreen extends Screen {
     }
 
     private static String scriptNameOf(NpcInfo n) {
-        return n.script().isEmpty() ? n.name().toLowerCase() : n.script();
+        return n.script().isEmpty() ? "workers/" + n.name().toLowerCase() : n.script();
     }
 
     private Doc currentDoc() {
@@ -473,18 +475,19 @@ public class AdminScreen extends Screen {
 
     private void layout() {
         stepAnims();
-        cardL = !rosterOpen ? 36 : (cardLPref > 0 ? Math.max(130, Math.min(cardLPref, Math.max(130, Math.min(320, width - 380)))) : Math.max(130, Math.min(170, (int) (width * 0.16))));
+        cardL = (cardLPref > 0 ? Math.max(130, Math.min(cardLPref, Math.max(130, Math.min(320, width - 380)))) : Math.max(130, Math.min(170, (int) (width * 0.16))));
+        cardL = 36 + Math.round((cardL - 36) * smooth(leftAnim));
         leftW = cardL + M * 2;
         dockW = dockWPref > 0 ? Math.max(220, Math.min(dockWPref, width - M * 2 - 120 - 36)) : Math.max(260, Math.min(460, (int) (width * 0.40)));
         if (leftW + dockW + M > width - 110) dockW = Math.max(200, width - 110 - leftW - M);
-        if (!dockOpen) dockW = 36;
+        dockW = 36 + Math.round((dockW - 36) * smooth(dockAnim));
         dockX = width - M - dockW;
         int bodyH = height - M * 2;
         conH = conHPref > 0 ? Math.max(60, Math.min(conHPref, bodyH - 140)) : Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
         conH = 28 + Math.round((conH - 28) * smooth(conAnim));
         conY = height - M - conH;
         edY = M;
-        edH = dockOpen ? conY - 6 - edY : 44;
+        edH = 44 + Math.round((conY - 6 - edY - 44) * smooth(dockAnim));
         hintY = height - M - 20;
         int filesOpenH = filesHPref > 0 ? Math.max(70, Math.min(filesHPref, height - M * 2 - 130)) : Math.max(90, Math.min(180, (int) ((height - M * 2) * 0.32)));
         filesH = 28 + Math.round((filesOpenH - 28) * smooth(filesAnim));
@@ -518,14 +521,18 @@ public class AdminScreen extends Screen {
         pickHover();
         drawHoverBox(g);
         if (AdminState.followId >= 0) drawFollowBadge(g);
+        g.enableScissor(0, 0, leftW, height);
         drawRoster(g);
-        if (rosterOpen) drawFiles(g);
+        if (leftAnim > 0.05f) drawFiles(g);
+        g.disableScissor();
         if (!dockOpen) editorFocused = false;
-        if (dockOpen) drawDock(g, sel); else drawDockTab(g, sel);
-        if (dockOpen) drawConsole(g, sel);
+        g.enableScissor(dockX, 0, width, height);
+        if (dockVis()) drawDock(g, sel); else drawDockTab(g, sel);
+        if (dockVis()) drawConsole(g, sel);
+        g.disableScissor();
         if (!optSynced) { optSynced = true; sendOptions(); }
-        if (dockOpen) drawGrips(g);
-        if (rosterOpen) drawLeftGrip(g);
+        if (dockOpen && dockAnim > 0.99f) drawGrips(g);
+        if (rosterOpen && leftAnim > 0.99f) drawLeftGrip(g);
         drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
         if (tip == null) drawHoverTip(g);
@@ -539,11 +546,10 @@ public class AdminScreen extends Screen {
         int cx = M, cy = filesY, cw = cardL, ch = filesH;
         Ui.card(g, cx, cy, cw, ch);
         g.text(font, "Files", cx + 12, cy + 10, Ui.TEXT, false);
-        button(g, cx + cw - 30, cy + 6, 22, 16, filesOpen ? "v" : "^", Ui.DIM, false, true, () -> filesOpen = !filesOpen);
-        if (Ui.in(mx, my, cx + cw - 30, cy + 6, 22, 16)) tip = filesOpen ? "Collapse files" : "Expand files";
+        collapseBtn(g, cx + cw - 20, cy + 8, filesOpen ? 3 : 2, filesOpen ? "Collapse files" : "Expand files", () -> filesOpen = !filesOpen);
         if (filesAnim <= 0.001f) return;
-        button(g, cx + cw - 56, cy + 6, 22, 16, "+", Ui.GREEN, true, true, this::newFile);
-        if (Ui.in(mx, my, cx + cw - 56, cy + 6, 22, 16)) tip = "New script";
+        button(g, cx + cw - 46, cy + 6, 22, 16, "+", Ui.GREEN, true, true, this::newFile);
+        if (Ui.in(mx, my, cx + cw - 46, cy + 6, 22, 16)) tip = "New script";
         if (ch < 46) return;
         int bottom = cy + ch - 6;
         g.enableScissor(cx + 2, cy + 24, cx + cw - 2, cy + ch - 3);
@@ -572,7 +578,12 @@ public class AdminScreen extends Screen {
         int top = cy + 46, rh = 16;
         List<String> list = new ArrayList<>();
         String q = fileFilter.toLowerCase();
-        for (String s : ClientData.scripts) if (q.isEmpty() || s.toLowerCase().contains(q)) list.add(s);
+        boolean wHead = false;
+        for (String s : ClientData.scripts) if (s.startsWith("workers/") && (q.isEmpty() || s.toLowerCase().contains(q))) {
+            if (!wHead) { list.add("workers/"); wHead = true; }
+            list.add(s);
+        }
+        for (String s : ClientData.scripts) if (!s.startsWith("workers/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
         int cap = Math.max(1, (bottom - top) / rh);
         filesScroll = Math.max(0, Math.min(filesScroll, Math.max(0, list.size() - cap)));
         if (list.isEmpty()) g.text(font, ClientData.scripts.isEmpty() ? "No scripts yet" : "No matches", cx + 12, top + 2, Ui.DIM, false);
@@ -580,15 +591,18 @@ public class AdminScreen extends Screen {
         int y = top;
         for (int i = filesScroll; i < Math.min(list.size(), filesScroll + cap); i++, y += rh) {
             String name = list.get(i);
+            if (name.equals("workers/")) { g.text(font, "\u25BE workers", cx + 10, y + 4, Ui.FAINT, false); continue; }
+            boolean wf = name.startsWith("workers/");
+            String label = wf ? name.substring(8) : name;
             boolean active = cur != null && cur.name.equals(name);
             boolean hover = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
             if (active) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, Ui.alpha(Ui.ACCENT, 0x40));
             else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
-            g.text(font, font.plainSubstrByWidth(name + ".py", cw - 40), cx + 12, y + 4, active ? Ui.TEXT : Ui.DIM, false);
+            g.text(font, font.plainSubstrByWidth(label + ".py", cw - 40 - (wf ? 8 : 0)), cx + 12 + (wf ? 8 : 0), y + 4, active ? Ui.TEXT : Ui.DIM, false);
             boolean armedDel = name.equals(fileArm) && System.currentTimeMillis() - fileArmAt < 2500;
-            if (hover && tip == null) tip = "Open in the selected worker's editor";
+            if (hover && tip == null) tip = wf ? "Worker script (deleted with its worker)" : "Open in the selected worker's editor";
             if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
-            if ((hover || armedDel) && y + rh <= bottom) {
+            if (!wf && (hover || armedDel) && y + rh <= bottom) {
                 int rx = cx + cw - 20, ry = y + 2;
                 boolean xh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < bottom;
                 Ui.rrect(g, rx, ry, 11, 11, 3, armedDel ? Ui.RED : (xh ? 0xFF3A2A2E : 0xFF26262E));
@@ -618,6 +632,8 @@ public class AdminScreen extends Screen {
         float step = dt / 0.18f;
         filesAnim = approach(filesAnim, filesOpen ? 1f : 0f, step);
         conAnim = approach(conAnim, consoleOpen ? 1f : 0f, step);
+        leftAnim = approach(leftAnim, rosterOpen ? 1f : 0f, step);
+        dockAnim = approach(dockAnim, dockOpen ? 1f : 0f, step);
     }
 
     private void drawLeftGrip(GuiGraphicsExtractor g) {
@@ -709,6 +725,26 @@ public class AdminScreen extends Screen {
         int tc = !enabled ? Ui.FAINT : (primary ? 0xFF0C0C10 : Ui.TEXT);
         g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, tc, false);
         if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    /** Small collapse/expand button with a drawn chevron. dir: 0 left, 1 right, 2 up, 3 down. */
+    private void collapseBtn(GuiGraphicsExtractor g, int x, int y, int dir, String tipText, Runnable r) {
+        int w = 16, h = 12;
+        boolean hover = Ui.in(mx, my, x, y, w, h);
+        Ui.round(g, x, y, w, h, hover ? 0xFF2C2C36 : 0xFF1C1C24);
+        int c = hover ? Ui.TEXT : Ui.DIM;
+        int cx = x + w / 2, cy = y + h / 2;
+        for (int i = 0; i < 3; i++) {
+            int a = i, b = 2 - i; // arm offset / distance from the tip
+            switch (dir) {
+                case 0 -> { g.fill(cx - 1 + a, cy - 2 + b, cx + a, cy - 1 + b, c); g.fill(cx - 1 + a, cy + 2 - b, cx + a, cy + 3 - b, c); }
+                case 1 -> { g.fill(cx - a + 1, cy - 2 + b, cx - a + 2, cy - 1 + b, c); g.fill(cx - a + 1, cy + 2 - b, cx - a + 2, cy + 3 - b, c); }
+                case 2 -> { g.fill(cx - 2 + b, cy - 1 + a, cx - 1 + b, cy + a, c); g.fill(cx + 2 - b, cy - 1 + a, cx + 3 - b, cy + a, c); }
+                default -> { g.fill(cx - 2 + b, cy - a + 1, cx - 1 + b, cy - a + 2, c); g.fill(cx + 2 - b, cy - a + 1, cx + 3 - b, cy - a + 2, c); }
+            }
+        }
+        if (hover && tip == null) tip = tipText;
+        btns.add(new Btn(x, y, w, h, r));
     }
 
     private void iconButton(GuiGraphicsExtractor g, int x, int y, int w, int h, int kind, String label, int color, boolean enabled, Runnable r) {
@@ -947,20 +983,6 @@ public class AdminScreen extends Screen {
 
     private void drawWorldOverlay(GuiGraphicsExtractor g) {
         float delta = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        // unlocked territory outline
-        if (ClientData.lockActive && ClientData.chunks.size() <= 80) {
-            double y = AdminState.fy;
-            for (long l : ClientData.chunks) {
-                int x0 = ChunkPos.getX(l) * 16, z0 = ChunkPos.getZ(l) * 16;
-                double[] a = AdminState.project(x0, y, z0, width, height), b = AdminState.project(x0 + 16, y, z0, width, height),
-                        c = AdminState.project(x0 + 16, y, z0 + 16, width, height), d = AdminState.project(x0, y, z0 + 16, width, height);
-                int col = Ui.alpha(Ui.ACCENT, 0xB0);
-                Ui.dotted(g, a[0], a[1], b[0], b[1], col);
-                Ui.dotted(g, b[0], b[1], c[0], c[1], col);
-                Ui.dotted(g, c[0], c[1], d[0], d[1], col);
-                Ui.dotted(g, d[0], d[1], a[0], a[1], col);
-            }
-        }
         // NPC boxes
         if (minecraft.level != null) {
             for (Entity e : minecraft.level.entitiesForRendering()) {
@@ -1036,7 +1058,7 @@ public class AdminScreen extends Screen {
 
     private int rosterTop() { return M + 38; }
 
-    private int rosterBottom() { return rosterOpen ? filesY - 14 : height - M - 8; }
+    private int rosterBottom() { return leftVis() ? filesY - 14 : height - M - 8; }
 
     private NpcInfo rosterAt(double x, double y) {
         if (!rosterOpen || x < M + 6 || x > M + cardL - 6 || y < rosterTop() || y >= rosterBottom()) return null;
@@ -1046,9 +1068,9 @@ public class AdminScreen extends Screen {
     }
 
     private void drawRoster(GuiGraphicsExtractor g) {
-        int cx = M, cy = M, cw = cardL, ch = rosterOpen ? filesY - 6 - M : 44;
+        int cx = M, cy = M, cw = cardL, ch = 44 + Math.round((filesY - 6 - M - 44) * smooth(leftAnim));
         Ui.card(g, cx, cy, cw, ch);
-        if (!rosterOpen) {
+        if (!leftVis()) {
             // collapsed: a small tab with a people icon, the worker count and an expand chevron
             boolean hv = Ui.in(mx, my, cx, cy, cw, ch);
             if (hv) { Ui.rrect(g, cx + 3, cy + 3, cw - 6, ch - 6, 6, 0x20FFFFFF); tip = "Show workers"; }
@@ -1061,10 +1083,9 @@ public class AdminScreen extends Screen {
             return;
         }
         g.text(font, "Workers", cx + 12, cy + 12, Ui.TEXT, false);
-        button(g, cx + cw - 54, cy + 8, 22, 18, "+", Ui.GREEN, true, true, this::spawn);
-        button(g, cx + cw - 28, cy + 8, 22, 18, "<", Ui.DIM, false, true, () -> rosterOpen = false);
-        if (Ui.in(mx, my, cx + cw - 54, cy + 8, 22, 18)) tip = "Spawn a worker";
-        if (Ui.in(mx, my, cx + cw - 28, cy + 8, 22, 18)) tip = "Collapse";
+        button(g, cx + cw - 46, cy + 8, 22, 18, "+", Ui.GREEN, true, true, this::spawn);
+        collapseBtn(g, cx + cw - 20, cy + 10, 0, "Collapse", () -> rosterOpen = false);
+        if (Ui.in(mx, my, cx + cw - 46, cy + 8, 22, 18)) tip = "Spawn a worker";
         List<NpcInfo> list = ClientData.npcs;
         int cap = Math.max(1, (rosterBottom() - rosterTop()) / CARD_H);
         rosterScroll = Math.max(0, Math.min(rosterScroll, Math.max(0, list.size() - cap)));
@@ -1151,8 +1172,7 @@ public class AdminScreen extends Screen {
         Doc doc = currentDoc();
         boolean ready = sel != null && doc != null;
         int bh = 18, by = edY + 8, bw = 26;
-        button(g, dockX + 8, by, 22, bh, ">", Ui.DIM, false, true, () -> { dockOpen = false; editorFocused = false; });
-        if (Ui.in(mx, my, dockX + 8, by, 22, bh)) tip = "Collapse";
+        collapseBtn(g, dockX + 10, by + 3, 1, "Collapse", () -> { dockOpen = false; editorFocused = false; });
         int bx = dockX + dockW - 8 - bw;
         symButton(g, bx, by, bw, bh, 3, Ui.PURPLE, docsOpen, true, docsOpen ? "Back to code (F1)" : "API docs (F1)", () -> docsOpen = !docsOpen);
         bx -= bw + 4;
@@ -1341,8 +1361,7 @@ public class AdminScreen extends Screen {
 
     private void drawConsole(GuiGraphicsExtractor g, NpcInfo sel) {
         Ui.card(g, dockX, conY, dockW, conH);
-        button(g, dockX + 8, conY + 6, 22, 16, consoleOpen ? "v" : "^", Ui.DIM, false, true, () -> consoleOpen = !consoleOpen);
-        if (Ui.in(mx, my, dockX + 8, conY + 6, 22, 16)) tip = consoleOpen ? "Collapse console" : "Expand console";
+        collapseBtn(g, dockX + 10, conY + 8, consoleOpen ? 3 : 2, consoleOpen ? "Collapse console" : "Expand console", () -> consoleOpen = !consoleOpen);
         g.text(font, "Console", dockX + 38, conY + 10, Ui.TEXT, false);
         if (sel != null) Ui.chip(g, font, dockX + 38 + font.width("Console") + 8, conY + 8, sel.name(), statusColor(sel));
         int chipEnd = dockX + 38 + font.width("Console") + 8 + (sel == null ? 0 : font.width(sel.name()) + 16);

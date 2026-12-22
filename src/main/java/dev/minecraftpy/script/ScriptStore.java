@@ -16,10 +16,17 @@ import java.util.stream.Stream;
 
 /** Scripts live in <game dir>/config/minecraft_py/scripts/*.py (Minecraft.py's own Python-like language) so they can also be edited externally. */
 public final class ScriptStore {
-    private static final Pattern VALID = Pattern.compile("[A-Za-z0-9_-]{1,40}");
+    private static final Pattern VALID = Pattern.compile("(workers/)?[A-Za-z0-9_-]{1,40}");
     private static final String[] SAMPLES = {"hello", "miner", "lumberjack"};
 
+    public static final String WORKER_DIR = "workers/";
+
     private ScriptStore() {}
+
+    /** Worker scripts live in their own folder and can only be deleted together with their worker. */
+    public static boolean isWorkerScript(String name) {
+        return name != null && name.startsWith(WORKER_DIR);
+    }
 
     public static Path root() {
         return FabricLoader.getInstance().getConfigDir().resolve("minecraft_py");
@@ -56,14 +63,16 @@ public final class ScriptStore {
 
     public static List<String> list() {
         List<String> names = new ArrayList<>();
-        try (Stream<Path> s = Files.list(dir())) {
-            s.map(p -> p.getFileName().toString())
-                    .filter(n -> n.endsWith(".py"))
-                    .map(n -> n.substring(0, n.length() - 3))
-                    .filter(ScriptStore::validName)
-                    .sorted()
-                    .forEach(names::add);
-        } catch (IOException ignored) {
+        for (String prefix : new String[]{"", WORKER_DIR}) {
+            try (Stream<Path> s = Files.list(dir().resolve(prefix))) {
+                s.map(p -> p.getFileName().toString())
+                        .filter(n -> n.endsWith(".py"))
+                        .map(n -> prefix + n.substring(0, n.length() - 3))
+                        .filter(ScriptStore::validName)
+                        .sorted()
+                        .forEach(names::add);
+            } catch (IOException ignored) {
+            }
         }
         return names;
     }
@@ -83,11 +92,17 @@ public final class ScriptStore {
     }
 
     public static void delete(String name) throws IOException {
-        if (validName(name)) Files.deleteIfExists(file(name));
+        if (validName(name) && !isWorkerScript(name)) Files.deleteIfExists(file(name));
+    }
+
+    /** Removes a worker's own script (called when the worker itself is removed). */
+    public static void deleteWorkerScript(String workerName) throws IOException {
+        String n = WORKER_DIR + workerName.toLowerCase();
+        if (validName(n)) Files.deleteIfExists(file(n));
     }
 
     public static void write(String name, String source) throws IOException {
-        Files.createDirectories(dir());
+        Files.createDirectories(file(name).getParent());
         Files.writeString(file(name), source, StandardCharsets.UTF_8);
     }
 }

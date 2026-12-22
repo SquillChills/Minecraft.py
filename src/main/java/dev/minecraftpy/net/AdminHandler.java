@@ -119,6 +119,8 @@ public final class AdminHandler {
                     if (n != null) {
                         ScriptSession.stopFor(n, "NPC removed");
                         n.discard();
+                        ScriptStore.deleteWorkerScript(n.getNpcName());
+                        sendScripts(p);
                     }
                 }
                 default -> {

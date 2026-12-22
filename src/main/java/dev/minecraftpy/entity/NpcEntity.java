@@ -66,7 +66,7 @@ public class NpcEntity extends PathfinderMob {
     public void setNpcName(String name) {
         setCustomName(Component.literal(name));
         setCustomNameVisible(true);
-        if (scriptName.isEmpty()) scriptName = name.toLowerCase();
+        if (scriptName.isEmpty()) scriptName = "workers/" + name.toLowerCase();
     }
 
     public String getNpcName() {
