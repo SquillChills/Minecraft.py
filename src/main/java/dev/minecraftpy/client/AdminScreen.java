@@ -64,7 +64,10 @@ public class AdminScreen extends Screen {
     private float filesAnim = 1f, conAnim = 1f;
     private long animNanos = System.nanoTime();
     private int cardLPref = -1, filesHPref = -1;
-    private boolean resizeL, resizeF, filterFocused;
+    private boolean resizeL, resizeF, filterFocused, rotDrag;
+    private double rotAccum;
+    private record HoverInfo(List<String> lines, net.minecraft.world.phys.AABB box) {}
+    private HoverInfo hover;
     private String fileFilter = "";
     private int filesY, filesH, filesScroll, removeArm = -1;
     private long removeArmAt, fileArmAt;
@@ -277,6 +280,10 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (AdminState.followId >= 0) return true;
+        if (event.isRightMouse()) {
+            if (AdminState.followId < 0 && !inUi(event.x(), event.y())) { rotDrag = true; rotAccum = 0; return true; }
+            return false;
+        }
         if (!event.isLeftMouse()) return false;
         filterFocused = false;
         double x = event.x(), y = event.y();
@@ -363,6 +370,12 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         Doc doc = currentDoc();
+        if (rotDrag) {
+            rotAccum += dx; // every 70 px of horizontal drag turns the camera one 90 degree step (like Q / E)
+            while (rotAccum >= 70) { AdminState.targetYaw -= 90f; rotAccum -= 70; }
+            while (rotAccum <= -70) { AdminState.targetYaw += 90f; rotAccum += 70; }
+            return true;
+        }
         if (resizeF) { filesHPref = (int) (height - M - event.y() - 3); return true; }
         if (resizeL) { cardLPref = (int) (event.x() - M - M / 2); return true; }
         if (resizeW) { dockWPref = (int) (width - M - event.x() - M / 2); return true; }
@@ -389,6 +402,7 @@ public class AdminScreen extends Screen {
         resizeW = false;
         resizeL = false;
         resizeF = false;
+        if (event.isRightMouse()) rotDrag = false;
         resizeH = false;
         return super.mouseReleased(event);
     }
@@ -502,6 +516,8 @@ public class AdminScreen extends Screen {
 
         if (AdminState.followId >= 0 && (minecraft.level == null || minecraft.level.getEntity(AdminState.followId) == null)) AdminState.followId = -1;
         if (AdminState.followId < 0) drawWorldOverlay(g);
+        pickHover();
+        drawHoverBox(g);
         if (AdminState.followId >= 0) {
             drawFollowBadge(g);
             return;
@@ -516,6 +532,7 @@ public class AdminScreen extends Screen {
         if (rosterOpen) drawLeftGrip(g);
         drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
+        if (tip == null) drawHoverTip(g);
         drawTip(g);
         super.extractRenderState(g);
     }
@@ -741,6 +758,121 @@ public class AdminScreen extends Screen {
         }
         if (Ui.in(mx, my, x, y, w, h)) tip = tooltip;
         if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    // ================================================================ hover (block / entity under the cursor)
+
+    private static String num(double v) {
+        return String.format(java.util.Locale.ROOT, "%.1f", v);
+    }
+
+    /** Casts a ray through the cursor into the world and records the block or entity it hits first. */
+    private void pickHover() {
+        hover = null;
+        var mc = minecraft;
+        if (mc.level == null || mc.player == null || AdminState.followId >= 0 || dragPan || rotDrag
+                || resizeW || resizeH || resizeL || resizeF || inUi(mx, my)) return;
+        double[][] ray = AdminState.ray(mx, my, width, height);
+        Vec3 o = new Vec3(ray[0][0], ray[0][1], ray[0][2]), d = new Vec3(ray[1][0], ray[1][1], ray[1][2]);
+        Vec3 start = o.add(d.scale(AdminState.near())), end = o.add(d.scale(AdminState.far()));
+        var bh = mc.level.clip(new net.minecraft.world.level.ClipContext(start, end,
+                net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
+        double best = bh.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? Double.MAX_VALUE : bh.getLocation().distanceToSqr(start);
+        Entity bestE = null;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e == mc.player || e.getId() == AdminState.followId || !ClientData.isUnlocked(e.getX(), e.getZ())) continue;
+            var hit = e.getBoundingBox().inflate(0.1).clip(start, end);
+            if (hit.isPresent()) {
+                double dd = hit.get().distanceToSqr(start);
+                if (dd < best) { best = dd; bestE = e; }
+            }
+        }
+        Entity worker = ClientData.selected < 0 ? null : mc.level.getEntity(ClientData.selected);
+        List<String> l = new ArrayList<>();
+        if (bestE != null) {
+            Entity e = bestE;
+            l.add(e.getName().getString());
+            l.add(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+            l.add("pos  " + num(e.getX()) + ", " + num(e.getY()) + ", " + num(e.getZ()));
+            l.add("block  " + e.getBlockX() + ", " + e.getBlockY() + ", " + e.getBlockZ());
+            if (e instanceof NpcEntity n) {
+                for (NpcInfo i : ClientData.npcs) if (i.id() == n.getId()) {
+                    l.add("status  " + statusOf(i));
+                    l.add("script  " + i.script());
+                    if (!i.inv().isEmpty()) l.add("carrying  " + i.inv());
+                }
+            }
+            if (e instanceof net.minecraft.world.entity.LivingEntity le) l.add("health  " + num(le.getHealth()) + " / " + num(le.getMaxHealth()));
+            if (e instanceof net.minecraft.world.entity.item.ItemEntity ie) {
+                l.add("item  " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ie.getItem().getItem()) + " x" + ie.getItem().getCount());
+            }
+            if (worker != null && worker != e) l.add("distance  " + num(worker.distanceTo(e)) + " from worker");
+            hover = new HoverInfo(l, e.getBoundingBox());
+            return;
+        }
+        if (bh.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return;
+        net.minecraft.core.BlockPos p = bh.getBlockPos();
+        if (!ClientData.isUnlocked(p.getX() + 0.5, p.getZ() + 0.5)) return;
+        var st = mc.level.getBlockState(p);
+        l.add(st.getBlock().getName().getString());
+        l.add(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString());
+        l.add("pos  " + p.getX() + ", " + p.getY() + ", " + p.getZ());
+        for (var pr : st.getProperties()) l.add(pr.getName() + " = " + st.getValue(pr));
+        if (worker != null) {
+            double dist = Math.sqrt(worker.distanceToSqr(Vec3.atCenterOf(p)));
+            l.add("distance  " + num(dist) + (dist <= 6.0 ? "  (in reach)" : "  (out of reach)"));
+        }
+        l.add("mine(" + p.getX() + ", " + p.getY() + ", " + p.getZ() + ")");
+        var shape = st.getShape(mc.level, p);
+        net.minecraft.world.phys.AABB box = shape.isEmpty() ? new net.minecraft.world.phys.AABB(p) : shape.bounds().move(p);
+        hover = new HoverInfo(l, box);
+    }
+
+    private static void line(GuiGraphicsExtractor g, double x1, double y1, double x2, double y2, int col) {
+        int n = (int) Math.max(1, Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)));
+        for (int k = 0; k <= n; k++) {
+            int px = (int) Math.floor(x1 + (x2 - x1) * k / n), py = (int) Math.floor(y1 + (y2 - y1) * k / n);
+            g.fill(px, py, px + 2, py + 2, col);
+        }
+    }
+
+    /** White outline of the hovered box: the edges of the three faces that face the camera. */
+    private void drawHoverBox(GuiGraphicsExtractor g) {
+        if (hover == null) return;
+        var b = hover.box();
+        double[] f = AdminState.forward();
+        double[][] c = new double[8][];
+        for (int i = 0; i < 8; i++) {
+            c[i] = AdminState.project((i & 1) == 0 ? b.minX : b.maxX, (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ, width, height);
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            int bit = 1 << axis;
+            int want = f[axis] < 0 ? bit : 0; // the face turned towards the camera
+            for (int i = 0; i < 8; i++) {
+                if ((i & bit) != want) continue;
+                for (int k = 0; k < 3; k++) {
+                    int j = i ^ (1 << k);
+                    if (k == axis || j < i) continue;
+                    line(g, c[i][0], c[i][1], c[j][0], c[j][1], 0xFFFFFFFF);
+                }
+            }
+        }
+    }
+
+    private void drawHoverTip(GuiGraphicsExtractor g) {
+        if (hover == null) return;
+        List<String> lines = hover.lines();
+        int w = 0;
+        for (String s : lines) w = Math.max(w, font.width(s));
+        w += 14;
+        int h = lines.size() * 11 + 8;
+        int x = Math.min(mx + 14, width - w - 4), y = my + 16;
+        if (y + h > height - 4) y = Math.max(4, my - h - 8);
+        Ui.rrect(g, x - 1, y - 1, w + 2, h + 2, 5, 0x40FFFFFF);
+        Ui.rrect(g, x, y, w, h, 4, 0xF2131318);
+        for (int i = 0; i < lines.size(); i++) {
+            g.text(font, lines.get(i), x + 7, y + 5 + i * 11, i == 0 ? 0xFFFFFFFF : (i == 1 ? Ui.FAINT : Ui.DIM), false);
+        }
     }
 
     private void drawTip(GuiGraphicsExtractor g) {

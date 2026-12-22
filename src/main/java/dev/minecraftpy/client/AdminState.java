@@ -47,7 +47,7 @@ public final class AdminState {
         return (float) (DIST + 160.0);
     }
 
-    private static double[] forward() {
+    public static double[] forward() {
         double yr = Math.toRadians(yaw), pr = Math.toRadians(PITCH);
         return new double[]{-Math.sin(yr) * Math.cos(pr), -Math.sin(pr), Math.cos(yr) * Math.cos(pr)};
     }
@@ -94,6 +94,19 @@ public final class AdminState {
         double sy = rx * u[0] + ry * u[1] + rz * u[2];
         double halfH = zoom, halfW = zoom * (double) w / h;
         return new double[]{w * (double) centerX + sx / halfW * (w / 2.0), h * (double) centerY - sy / halfH * (h / 2.0)};
+    }
+
+    /** The view ray under a GUI-scaled screen point: {origin, direction} (inverse of {@link #project}). */
+    public static double[][] ray(double px, double py, int w, int h) {
+        double yr = Math.toRadians(yaw);
+        double[] f = forward();
+        double[] r = {-Math.cos(yr), 0, -Math.sin(yr)};
+        double[] u = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
+        double halfH = zoom, halfW = zoom * (double) w / h;
+        double sx = (px - w * (double) centerX) / (w / 2.0) * halfW;
+        double sy = -(py - h * (double) centerY) / (h / 2.0) * halfH;
+        double[] c = camPos();
+        return new double[][]{{c[0] + r[0] * sx + u[0] * sy, c[1] + r[1] * sx + u[1] * sy, c[2] + r[2] * sx + u[2] * sy}, f};
     }
 
     public static void send(JsonObject o) {
