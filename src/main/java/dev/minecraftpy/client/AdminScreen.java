@@ -557,6 +557,8 @@ public class AdminScreen extends Screen {
                 case "goto" -> "WALKING";
                 case "mine" -> "MINING";
                 case "place" -> "PLACING";
+                case "pillar" -> "PILLAR";
+                case "jump" -> "JUMPING";
                 case "deposit" -> "DEPOSIT";
                 case "withdraw" -> "WITHDRAW";
                 case "wait" -> "WAITING";

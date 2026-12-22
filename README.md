@@ -141,6 +141,8 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `move(direction, steps=1)` | Walk in a direction: `move(North)`, `move(East, 3)`. `North` = -Z, `East` = +X, `South` = +Z, `West` = -X. |
 | `pos()` | Current block position `(x, y, z)`. |
 | `surface_y(x, z)` | Height of the top solid block at `(x, z)`. |
+| `jump()` | Jump once on the spot. |
+| `pillar(item, amount=1)` | Jump and place a block under the worker's feet, `amount` times (1-64), climbing straight up. Needs the blocks in its inventory and room above its head. Returns the new position. |
 
 ### Work
 

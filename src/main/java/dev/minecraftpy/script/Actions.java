@@ -438,6 +438,107 @@ public final class Actions {
 
     // ------------------------------------------------------------------ wait
 
+    /** A single hop on the spot: jump, then wait until the NPC is back on the ground. */
+    public static final class Jump extends NpcAction {
+        private boolean jumped;
+        private int ticks;
+
+        @Override
+        protected void run(NpcEntity n) {
+            if (!jumped) {
+                if (n.onGround()) {
+                    n.getNavigation().stop();
+                    n.setDeltaMovement(0, 0.42, 0);
+                    jumped = true;
+                    ticks = 0;
+                } else if (++ticks > 60) fail("not standing on solid ground");
+                return;
+            }
+            if (++ticks > 80) { fail("could not land"); return; }
+            if (ticks > 2 && n.onGround()) succeed(JsonNull.INSTANCE);
+        }
+    }
+
+    /** Jump and place a block under the NPC's feet, {@code amount} times, so it climbs straight up. */
+    public static final class Pillar extends NpcAction {
+        private final Item item;
+        private final int amount;
+        private int done, ticks;
+        private int phase; // 0 = start jump, 1 = rising, 2 = landing
+        private BlockPos column;
+        private int baseY;
+
+        public Pillar(Item item, int amount) {
+            this.item = item;
+            this.amount = amount;
+        }
+
+        @Override
+        protected void init(NpcEntity n) {
+            if (amount < 1 || amount > 64) { fail("amount must be between 1 and 64"); return; }
+            Block block = Block.byItem(item);
+            if (block == Blocks.AIR) { fail(BuiltInRegistries.ITEM.getKey(item) + " is not a block"); return; }
+            int have = n.inventory.countItem(item);
+            if (have < amount) {
+                fail("need " + amount + " " + BuiltInRegistries.ITEM.getKey(item) + " but only carrying " + have);
+                return;
+            }
+            column = n.blockPosition();
+            n.getNavigation().stop();
+        }
+
+        private void freeze(NpcEntity n) {
+            var v = n.getDeltaMovement();
+            n.setDeltaMovement(0, v.y, 0);
+            n.getLookControl().setLookAt(column.getX() + 0.5, baseY, column.getZ() + 0.5);
+        }
+
+        @Override
+        protected void run(NpcEntity n) {
+            var lvl = n.level();
+            if (phase == 0) {
+                if (!n.onGround()) { if (++ticks > 60) fail("not standing on solid ground"); return; }
+                baseY = n.getBlockY();
+                BlockPos target = new BlockPos(column.getX(), baseY, column.getZ());
+                if (!ChunkLock.isUnlocked(target)) { fail("that area is locked"); return; }
+                if (lvl.isOutsideBuildHeight(target.above(2))) { fail("reached the build height limit"); return; }
+                // room to jump: the block the head moves into must be free
+                BlockPos head = target.above(2);
+                if (!lvl.getBlockState(head).getCollisionShape(lvl, head).isEmpty()) { fail("no room above to jump (something is in the way)"); return; }
+                n.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(item));
+                n.setDeltaMovement(0, 0.42, 0);
+                phase = 1;
+                ticks = 0;
+                return;
+            }
+            freeze(n);
+            if (++ticks > 40) { fail("could not jump high enough to place the block"); return; }
+            if (phase == 1) {
+                // once the feet are above the block they stood in, drop a block into that space
+                if (n.getY() < baseY + 1.0) return;
+                BlockPos target = new BlockPos(column.getX(), baseY, column.getZ());
+                if (!lvl.getBlockState(target).canBeReplaced()
+                        || !lvl.isUnobstructed(Block.byItem(item).defaultBlockState(), target, CollisionContext.of(n))) {
+                    fail("cannot place a block below (something is in the way)");
+                    return;
+                }
+                n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+                n.inventory.removeItemType(item, 1);
+                lvl.setBlock(target, Block.byItem(item).defaultBlockState(), 3);
+                done++;
+                phase = 2;
+                ticks = 0;
+                return;
+            }
+            // landing on the new block
+            if (n.onGround()) {
+                if (done >= amount) { succeed(posJson(n)); return; }
+                phase = 0;
+                ticks = 0;
+            }
+        }
+    }
+
     public static final class Wait extends NpcAction {
         private int left;
 

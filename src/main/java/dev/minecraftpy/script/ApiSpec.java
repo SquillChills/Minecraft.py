@@ -128,6 +128,9 @@ public final class ApiSpec {
                 "The materials one craft of item costs, as {item: count}. Any matching variant (e.g. any planks) is accepted by craft().");
         api("Work", "place", "x:n, y:n, z:n, item:s", "None", true,
                 "Place a block from the inventory at (x, y, z) (within 6 blocks).");
+        api("Movement", "jump", "", "None", true, "Jump once on the spot.");
+        api("Movement", "pillar", "item:s, amount:n?", "(x, y, z)", true,
+                "Jump and place a block under the NPC's feet, amount times (default 1), climbing straight up. Uses blocks from the inventory. Returns the new position.");
         api("Work", "deposit", "x:n, y:n, z:n, item:s?, count:n?", "int", true,
                 "Put items into the chest at (x, y, z). Everything if item is omitted. Returns how many moved.");
         api("Work", "withdraw", "x:n, y:n, z:n, item:s, count:n?", "int", true,

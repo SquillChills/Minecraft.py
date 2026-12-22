@@ -71,6 +71,8 @@ public final class NpcApi {
                     has(a, "item") ? item(s(a, "item")) : null, has(a, "count") ? i(a, "count") : 0);
             case "withdraw" -> new Actions.Transfer(false, pos(a),
                     item(s(a, "item")), has(a, "count") ? i(a, "count") : 0);
+            case "jump" -> new Actions.Jump();
+            case "pillar" -> new Actions.Pillar(item(s(a, "item")), has(a, "amount") ? i(a, "amount") : 1);
             case "wait" -> new Actions.Wait(i(a, "ticks"));
             case "craft" -> new Crafting.Craft(item(s(a, "item")), has(a, "times") ? i(a, "times") : 1);
             default -> null;
