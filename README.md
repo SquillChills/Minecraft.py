@@ -150,7 +150,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 |---|---|
 | `mine(x, y, z)` | Break a block within 6 blocks (needs line of sight). Uses the best tool in the inventory. Returns `{item: count}`. |
 | `place(x, y, z, item)` | Place a block from the inventory within 6 blocks. |
-| `craft(item, times=1)` | Craft from the inventory. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
+| `craft(item, times=1)` | Craft from the inventory. `item` may contain `*` like `find()`: `craft("*_wood", 4)` crafts the first matching item the worker has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
 | `get_cost(item)` | Materials one craft needs, as `{item: count}`. |
 | `deposit(x, y, z, item=None, count=None)` | Put items into the chest at a position (everything if `item` is omitted). Returns how many moved. |
 | `withdraw(x, y, z, item, count=None)` | Take items out of a chest. Returns how many moved. |

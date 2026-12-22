@@ -123,7 +123,7 @@ public final class ApiSpec {
         api("Work", "mine", "x:n, y:n, z:n", "dict", true,
                 "Break the block at (x, y, z) (must be within 6 blocks). Drops go to the inventory. Returns {item: count}.");
         api("Work", "craft", "item:s, times:n?", "dict", true,
-                "Craft an item from the inventory (times batches, default 1). 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns {item: count made}."); 
+                "Craft an item from the inventory (times batches, default 1). item may contain * like find(): craft(\"*_wood\", 4) makes the first matching item the NPC has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns {item: count made}."); 
         api("Work", "get_cost", "item:s", "dict", false,
                 "The materials one craft of item costs, as {item: count}. Any matching variant (e.g. any planks) is accepted by craft().");
         api("Work", "place", "x:n, y:n, z:n, item:s", "None", true,

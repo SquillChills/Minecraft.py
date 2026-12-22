@@ -56,6 +56,20 @@ public final class NpcApi {
         return it;
     }
 
+    /** One item id, or - when the query has a "*" - every item whose id contains the rest of the query (same rule as find()). */
+    private static List<Item> items(String query) {
+        if (!query.contains("*")) return List.of(item(query));
+        String needle = query.replace("*", "");
+        List<Item> out = new ArrayList<>();
+        for (Item it : BuiltInRegistries.ITEM) {
+            if (it == Items.AIR) continue;
+            if (BuiltInRegistries.ITEM.getKey(it).toString().contains(needle)) out.add(it);
+        }
+        if (out.isEmpty()) throw new ApiException("no item matches '" + query + "'");
+        out.sort(Comparator.comparing(it -> BuiltInRegistries.ITEM.getKey(it).toString()));
+        return out;
+    }
+
     private static boolean has(JsonObject a, String k) {
         return a.has(k) && !a.get(k).isJsonNull();
     }
@@ -74,7 +88,7 @@ public final class NpcApi {
             case "jump" -> new Actions.Jump();
             case "pillar" -> new Actions.Pillar(item(s(a, "item")), has(a, "amount") ? i(a, "amount") : 1);
             case "wait" -> new Actions.Wait(i(a, "ticks"));
-            case "craft" -> new Crafting.Craft(item(s(a, "item")), has(a, "times") ? i(a, "times") : 1);
+            case "craft" -> new Crafting.Craft(items(s(a, "item")), s(a, "item"), has(a, "times") ? i(a, "times") : 1);
             default -> null;
         };
     }

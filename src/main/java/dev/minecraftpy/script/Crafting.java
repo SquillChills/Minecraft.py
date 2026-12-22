@@ -143,13 +143,17 @@ public final class Crafting {
     }
 
     public static final class Craft extends NpcAction {
-        private final Item item;
+        private final List<Item> candidates;
+        private final String label;
         private final int times;
+        private Item item;
         private int ticks, done;
         private int produced;
 
-        public Craft(Item item, int times) {
-            this.item = item;
+        /** Crafts the first of {@code candidates} the worker can make right now (one item, or everything a "*" pattern matched). */
+        public Craft(List<Item> candidates, String label, int times) {
+            this.candidates = candidates;
+            this.label = label;
             this.times = Math.max(1, Math.min(64, times));
         }
 
@@ -157,22 +161,24 @@ public final class Crafting {
 
         @Override
         protected void init(NpcEntity n) {
-            List<Recipe> rs = recipesFor((ServerLevel) n.level(), item);
-            if (rs.isEmpty()) {
-                fail(id(item) + " cannot be crafted");
-                return;
-            }
             Map<Item, Integer> have = haveMap(n);
             boolean bench = benchInReach(n);
-            boolean blockedByBench = false;
-            for (Recipe r : rs) {
-                if (r.needsBench() && !bench) { blockedByBench = true; continue; }
-                Map<Item, Integer> c = cost(r, have);
-                if (c != null && affordable(c, have)) { chosen = r; break; }
+            boolean anyRecipe = false, blockedByBench = false, allNeedBench = true;
+            outer:
+            for (Item cand : candidates) {
+                List<Recipe> rs = recipesFor((ServerLevel) n.level(), cand);
+                for (Recipe r : rs) {
+                    anyRecipe = true;
+                    if (!r.needsBench()) allNeedBench = false;
+                    if (r.needsBench() && !bench) { blockedByBench = true; continue; }
+                    Map<Item, Integer> c = cost(r, have);
+                    if (c != null && affordable(c, have)) { item = cand; chosen = r; break outer; }
+                }
             }
             if (chosen == null) {
-                if (blockedByBench && rs.stream().allMatch(Recipe::needsBench)) fail(id(item) + " needs a crafting table within reach (6 blocks)");
-                else fail("not enough materials for " + id(item) + " - see get_cost()");
+                if (!anyRecipe) fail(candidates.size() == 1 ? id(candidates.get(0)) + " cannot be crafted" : "nothing matching '" + label + "' can be crafted");
+                else if (blockedByBench && allNeedBench) fail(label + " needs a crafting table within reach (6 blocks)");
+                else fail("not enough materials for " + label + " - see get_cost()");
             }
         }
 
