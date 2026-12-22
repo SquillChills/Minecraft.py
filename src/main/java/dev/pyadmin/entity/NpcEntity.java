@@ -90,6 +90,15 @@ public class NpcEntity extends PathfinderMob {
         return true;
     }
 
+    private String sayText = "";
+    private int sayUntil;
+
+    /** Shows a speech bubble above the worker for a few seconds. */
+    public void setSay(String msg) {
+        sayText = msg == null ? "" : msg;
+        sayUntil = tickCount + Math.min(240, 70 + sayText.length() * 3);
+    }
+
     private int errLine;
     private String errMsg = "";
 
@@ -200,6 +209,7 @@ public class NpcEntity extends PathfinderMob {
         o.addProperty("err", errMsg);
         o.addProperty("errLine", errLine);
         o.addProperty("hp", getHealth());
+        o.addProperty("say", tickCount < sayUntil ? sayText : "");
         o.addProperty("inv", inventorySummary());
         o.addProperty("x", getX());
         o.addProperty("y", getY());

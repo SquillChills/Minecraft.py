@@ -23,34 +23,38 @@ import java.util.List;
  */
 final class SelfTest {
     private static final String SCRIPT = String.join("\n",
-            "x, y, z = npc.pos()",
+            "x, y, z = pos()",
             "print('start', x, y, z)",
-            "print('surface_y', npc.surface_y(x, z))",
-            "print('below', npc.block_at(x, y - 1, z))",
-            "found = npc.find('*grass_block', radius=5, limit=5)",
+            "print('surface_y', surface_y(x, z))",
+            "print('below', block_at(x, y - 1, z))",
+            "found = find('*grass_block', radius=5, limit=5)",
             "print('found', len(found), 'blocks')",
             "try:",
-            "    npc.block_at(x + 40, y, z)",
+            "    block_at(x + 40, y, z)",
             "except NpcError as e:",
             "    print('locked ok:', e)",
             "try:",
-            "    npc.move_to(x + 40, y, z)",
+            "    move_to(x + 40, y, z)",
             "except NpcError as e:",
             "    print('move locked ok:', e)",
-            "got = npc.mine(x, y - 1, z)",
+            "for d in [East, South, West, North]:",
+            "    try:",
+            "        print('move', d, move(d))",
+            "    except NpcError as e:",
+            "        print('move failed', d, e)",
+            "got = mine(x, y - 1, z)",
             "print('mined', got)",
-            "print('inventory', npc.inventory())",
-            "npc.move_to(x + 3, y, z)",
-            "print('moved to', npc.pos())",
+            "print('inventory', inventory())",
+            "print('moved to', pos())",
             "total = 0",
             "for i in range(5000):",
             "    total += i",
             "print('sum', total, f'{total / 7:.2f}')",
-            "npc.say('selftest done')",
+            "say('selftest done')",
             "n = 0",
             "while True:",
             "    n += 1",
-            "    npc.wait(0.5)",
+            "    wait(0.5)",
             "    if n >= 40:",
             "        break",
             "");
@@ -167,11 +171,30 @@ final class SelfTest {
             }
             case 4 -> {
                 if (tick - mark == 20) { try { var fld = mc.textInputManager().getClass().getDeclaredField("textInputEnabled"); fld.setAccessible(true); log("later textInputEnabled=" + fld.get(mc.textInputManager())); } catch (Throwable t) { log("reflect fail " + t); } }
+                if (tick - mark == 60) {
+                    JsonObject sv = new JsonObject();
+                    sv.addProperty("t", "save"); sv.addProperty("name", ClientData.DOCS.get(ClientData.selected).name);
+                    sv.addProperty("src", "say('Hello! This is a speech bubble test.')\nwait(8)\n");
+                    AdminState.send(sv);
+                    JsonObject rn = new JsonObject();
+                    rn.addProperty("t", "run"); rn.addProperty("id", ClientData.selected); rn.addProperty("name", ClientData.DOCS.get(ClientData.selected).name);
+                    AdminState.send(rn);
+                }
+                if (tick - mark == 80) Screenshot.grab(mc, false);
+                if (tick - mark == 100) AdminState.targetYaw += 90f;
+                if (tick - mark == 108) Screenshot.grab(mc, false);
                 if (tick - mark == 150) AdminState.followId = ClientData.selected;
                 if (tick - mark == 170) { log("follow view"); Screenshot.grab(mc, false); AdminState.followId = -1; }
                 if (tick - mark == 180) AdminState.zoom = 3.5f;
                 if (tick - mark == 215) Screenshot.grab(mc, false);
-                if (tick - mark == 260) {
+                if (tick - mark == 225) {
+                    int gw = mc.getWindow().getGuiScaledWidth();
+                    int cardL = Math.max(130, Math.min(170, (int) (gw * 0.16)));
+                    log("click result=" + mc.gui.screen().mouseClicked(new net.minecraft.client.input.MouseButtonEvent(8 + cardL - 17, 25, new net.minecraft.client.input.MouseButtonInfo(1, 0)), false) + " at " + (8 + cardL - 17) + ",25 gw=" + gw);
+                }
+                if (tick - mark == 240) { try { var fl = mc.gui.screen().getClass().getDeclaredField("rosterOpen"); fl.setAccessible(true); log("rosterOpen=" + fl.get(mc.gui.screen()) + " screen=" + mc.gui.screen().getClass().getSimpleName()); } catch (Throwable t) { log("refl " + t); } }
+                if (tick - mark == 245) Screenshot.grab(mc, false);
+                if (tick - mark == 270) {
                     dumpConsole();
                     Screenshot.grab(mc, false);
                     phase = 5;

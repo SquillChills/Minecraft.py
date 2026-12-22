@@ -13,7 +13,8 @@
     "SectionHideMixin",
     "ClientChunkCacheMixin",
     "ClientLevelMixin",
-    "LightEngineMixin"
+    "LightEngineMixin",
+    "GuiMixin"
   ],
   "injectors": {
     "defaultRequire": 1

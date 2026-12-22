@@ -116,6 +116,8 @@ public final class ApiSpec {
     static {
         api("Movement", "move_to", "x:n, y:n, z:n", "(x, y, z)", true,
                 "Walk to the block at (x, y, z). Returns the position reached. Raises NpcError if there is no path or the target is locked.");
+        api("Movement", "move", "direction:s, steps:n?", "(x, y, z)", true,
+                "Walk steps blocks (default 1) in a direction: move(North), move(East, 3). North = -Z, East = +X, South = +Z, West = -X.");
         api("Movement", "pos", "", "(x, y, z)", false, "The NPC's current block position.");
         api("Movement", "surface_y", "x:n, z:n", "int", false, "Height of the top solid block at (x, z).");
         api("Work", "mine", "x:n, y:n, z:n", "dict", true,

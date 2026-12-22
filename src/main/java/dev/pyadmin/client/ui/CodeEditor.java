@@ -34,7 +34,7 @@ public final class CodeEditor {
     private static final Set<String> KEYWORDS = Set.of("and", "as", "break", "continue", "def", "elif", "else", "except",
             "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "not", "or", "pass", "raise", "return",
             "try", "while");
-    private static final Set<String> CONSTS = Set.of("True", "False", "None");
+    private static final Set<String> CONSTS = Set.of("True", "False", "None", "North", "East", "South", "West");
     private static final Map<String, String> BUILTINS = Map.ofEntries(
             Map.entry("print", "print(*values, sep=' ')"), Map.entry("len", "len(x)"), Map.entry("range", "range(stop) | range(start, stop, step)"),
             Map.entry("str", "str(x)"), Map.entry("int", "int(x)"), Map.entry("float", "float(x)"), Map.entry("bool", "bool(x)"),
@@ -586,11 +586,10 @@ public final class CodeEditor {
         } else {
             for (String k : KEYWORDS) all.add(new Item(k, "keyword", C_KEYWORD, false));
             for (String k : CONSTS) all.add(new Item(k, "constant", C_CONST, false));
-            all.add(new Item("npc", "this worker", C_CONST, false));
             all.add(new Item("math", "module (import math)", C_CONST, false));
             all.add(new Item("random", "module (import random)", C_CONST, false));
             for (Map.Entry<String, String> b : BUILTINS.entrySet()) all.add(new Item(b.getKey(), b.getValue(), C_BUILTIN, true));
-            for (ApiSpec.Api a : ApiSpec.ALL) all.add(new Item(a.name, "npc." + a.signature() + " -> " + a.returns, 0xFF4EC9B0, true));
+            for (ApiSpec.Api a : ApiSpec.ALL) all.add(new Item(a.name, a.signature() + " -> " + a.returns, 0xFF4EC9B0, true));
             for (String v : userNames()) all.add(new Item(v.endsWith("()") ? v.substring(0, v.length() - 2) : v, v.endsWith("()") ? "function" : "variable",
                     v.endsWith("()") ? C_FUNC : C_NPC, v.endsWith("()")));
         }

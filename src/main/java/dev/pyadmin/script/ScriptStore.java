@@ -79,7 +79,7 @@ public final class ScriptStore {
             } catch (IOException ignored) {
             }
         }
-        return "# New script. Press Ctrl+Enter to run it. Type npc. to see everything a worker can do.\nx, y, z = npc.pos()\nnpc.say(\"Hello from \" + str((x, y, z)))\n";
+        return "# New script. Press Ctrl+Enter to run it. Press F1 to see everything a worker can do.\nx, y, z = pos()\nsay(\"Hello from \" + str((x, y, z)))\n";
     }
 
     public static void write(String name, String source) throws IOException {

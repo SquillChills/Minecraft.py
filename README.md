@@ -22,7 +22,7 @@ Outside Developer worlds the mod still works: press **K** to toggle the admin vi
 
 ## The interface
 
-* **World** - `WASD` pan (Shift = fast), `Q/E` rotate 90 degrees, mouse wheel zoom, `R/F` change layer, `C/V` cutaway depth,
+* **World** - `WASD` or click-and-drag pan (Shift = fast), `Q/E` rotate 90 degrees, mouse wheel zoom,
   click a worker to select it. The dotted outline is your unlocked territory.
 * **Roster (left)** - one card per worker: status (IDLE / RUNNING / WALKING / MINING / ERROR), health, inventory.
   `+ SPAWN WORKER` (or `N`) creates one at the centre marker.

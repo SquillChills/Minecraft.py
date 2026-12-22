@@ -106,6 +106,64 @@ public final class Actions {
         }
     }
 
+    // ------------------------------------------------------------------ move(direction)
+
+    /** move(North) etc: walk N blocks in a compass direction (North = -z, East = +x). */
+    public static final class MoveDir extends NpcAction {
+        private final String dir;
+        private final int steps;
+        private Move inner;
+
+        public MoveDir(String dir, int steps) {
+            this.dir = dir == null ? "" : dir.trim().toLowerCase();
+            this.steps = steps;
+        }
+
+        @Override
+        protected void init(NpcEntity n) {
+            int dx, dz;
+            switch (dir) {
+                case "north", "n" -> { dx = 0; dz = -1; }
+                case "south", "s" -> { dx = 0; dz = 1; }
+                case "east", "e" -> { dx = 1; dz = 0; }
+                case "west", "w" -> { dx = -1; dz = 0; }
+                default -> { fail("unknown direction '" + dir + "' - use North, East, South or West"); return; }
+            }
+            if (steps < 1 || steps > 64) { fail("steps must be between 1 and 64"); return; }
+            int tx = n.getBlockX() + dx * steps, tz = n.getBlockZ() + dz * steps, by = n.getBlockY();
+            int ty = by;
+            var lvl = n.level();
+            for (int d : new int[]{0, 1, -1, 2, -2, 3, -3}) {
+                BlockPos p = new BlockPos(tx, by + d, tz);
+                if (lvl.getBlockState(p).getCollisionShape(lvl, p).isEmpty()
+                        && lvl.getBlockState(p.above()).getCollisionShape(lvl, p.above()).isEmpty()
+                        && !lvl.getBlockState(p.below()).getCollisionShape(lvl, p.below()).isEmpty()) {
+                    ty = by + d;
+                    break;
+                }
+            }
+            inner = new Move(tx, ty, tz);
+            inner.init(n);
+            sync();
+        }
+
+        private void sync() {
+            if (inner.error != null) fail(inner.error);
+            else if (inner.result != null) succeed(inner.result);
+        }
+
+        @Override
+        protected void run(NpcEntity n) {
+            if (inner == null) return;
+            inner.run(n);
+            sync();
+        }
+
+        @Override
+        public void cancel(NpcEntity n) {
+            if (inner != null) inner.cancel(n);
+        }
+    }
     // ------------------------------------------------------------------ mine
 
     public static final class Mine extends NpcAction {

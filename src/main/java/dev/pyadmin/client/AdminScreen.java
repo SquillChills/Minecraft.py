@@ -50,9 +50,14 @@ public class AdminScreen extends Screen {
     private int mx, my;
 
     private boolean editorFocused, draggingEditor, docsOpen, layerAuto = true;
+    private int dockWPref = -1, conHPref = -1, pendingSelect = -1;
+    private boolean resizeW, resizeH, dragPan, panMoved;
+    private double panDownX, panDownY;
     private final java.util.Set<Integer> knownIds = new java.util.HashSet<>();
     private boolean knownInit;
     private int dbg;
+    private boolean rosterOpen = true;
+    private String tip;
     private boolean textOn;
 
     private void syncTextInput() {
@@ -208,11 +213,7 @@ public class AdminScreen extends Screen {
         switch (key) {
             case InputConstants.KEY_Q -> AdminState.targetYaw -= 90f;
             case InputConstants.KEY_E -> AdminState.targetYaw += 90f;
-            case InputConstants.KEY_R -> { layerAuto = false; AdminState.fy += 1; }
-            case InputConstants.KEY_F -> { layerAuto = false; AdminState.fy -= 1; }
-            case InputConstants.KEY_C -> AdminState.cut = Math.max(2f, AdminState.cut - 2f);
-            case InputConstants.KEY_V -> AdminState.cut = Math.min((float) AdminState.DIST - 1f, AdminState.cut + 2f);
-            case InputConstants.KEY_N -> spawn();
+                        case InputConstants.KEY_N -> spawn();
             default -> {
                 return super.keyPressed(event);
             }
@@ -230,7 +231,7 @@ public class AdminScreen extends Screen {
     }
 
     private boolean inUi(double x, double y) {
-        return y < TOP_H || x < leftW || x >= dockX - M;
+        return y < TOP_H || (x < leftW && (rosterOpen || y < M + 44)) || x >= dockX - M;
     }
 
     @Override
@@ -243,7 +244,7 @@ public class AdminScreen extends Screen {
             if (doc != null) return doc.editor.mouseScrolled(x, y, v, InputConstants.isKeyDown(InputConstants.KEY_LSHIFT));
             return true;
         }
-        if (x < leftW && y >= TOP_H) { rosterScroll = Math.max(0, rosterScroll - (int) Math.signum(v)); return true; }
+        if (rosterOpen && x < leftW && y >= TOP_H) { rosterScroll = Math.max(0, rosterScroll - (int) Math.signum(v)); return true; }
         if (inUi(x, y)) return true;
         AdminState.zoom = Math.clamp(AdminState.zoom * (float) Math.pow(0.88, v), 4f, 40f);
         return true;
@@ -270,6 +271,8 @@ public class AdminScreen extends Screen {
             }
         }
         // roster
+        if (x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
+        if (x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
         NpcInfo clicked = rosterAt(x, y);
         if (clicked != null) {
             ClientData.selected = clicked.id();
@@ -321,7 +324,11 @@ public class AdminScreen extends Screen {
                 if (best == null || (h.x2() - h.x1()) < (best.x2() - best.x1())) best = h;
             }
         }
-        ClientData.selected = best == null ? -1 : best.id();
+        pendingSelect = best == null ? -1 : best.id();
+        dragPan = true;
+        panMoved = false;
+        panDownX = x;
+        panDownY = y;
         consoleScroll = 0;
         return true;
     }
@@ -329,6 +336,16 @@ public class AdminScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         Doc doc = currentDoc();
+        if (resizeW) { dockWPref = (int) (width - M - event.x() - M / 2); return true; }
+        if (resizeH) { conHPref = (int) (height - M - event.y() - 3); return true; }
+        if (dragPan) {
+            if (!panMoved && Math.hypot(event.x() - panDownX, event.y() - panDownY) > 3) panMoved = true;
+            if (panMoved) {
+                double upp = 2.0 * AdminState.zoom / height;
+                AdminState.pan(dy * upp / Math.sin(Math.toRadians(AdminState.PITCH)), -dx * upp);
+            }
+            return true;
+        }
         if (draggingEditor && doc != null) return doc.editor.mouseDragged(event.x(), event.y(), font);
         return super.mouseDragged(event, dx, dy);
     }
@@ -338,11 +355,22 @@ public class AdminScreen extends Screen {
         Doc doc = currentDoc();
         if (doc != null) doc.editor.mouseReleased();
         draggingEditor = false;
+        if (dragPan && !panMoved) { ClientData.selected = pendingSelect; consoleScroll = 0; }
+        dragPan = false;
+        resizeW = false;
+        resizeH = false;
         return super.mouseReleased(event);
     }
 
+    private void drawGrips(GuiGraphicsExtractor g) {
+        boolean hw = resizeW || Ui.in(mx, my, dockX - M, M, M, height - M * 2);
+        boolean hh = resizeH || Ui.in(mx, my, dockX, conY - 6, dockW, 6);
+        Ui.rrect(g, dockX - 5, edY + edH / 2 - 14, 3, 28, 1, hw ? Ui.ACCENT : 0x55FFFFFF);
+        Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
+    }
+
     private static String snippet(ApiSpec.Api a) {
-        StringBuilder sb = new StringBuilder("npc.").append(a.name).append('(');
+        StringBuilder sb = new StringBuilder().append(a.name).append('(');
         for (int i = 0; i < a.params.size(); i++) {
             if (i > 0) sb.append(", ");
             sb.append(a.params.get(i).name());
@@ -398,13 +426,13 @@ public class AdminScreen extends Screen {
     }
 
     private void layout() {
-        cardL = Math.max(130, Math.min(170, (int) (width * 0.16)));
+        cardL = rosterOpen ? Math.max(130, Math.min(170, (int) (width * 0.16))) : 36;
         leftW = cardL + M * 2;
-        dockW = Math.max(260, Math.min(460, (int) (width * 0.40)));
+        dockW = dockWPref > 0 ? Math.max(220, Math.min(dockWPref, width - M * 2 - 120 - 36)) : Math.max(260, Math.min(460, (int) (width * 0.40)));
         if (leftW + dockW + M > width - 110) dockW = Math.max(200, width - 110 - leftW - M);
         dockX = width - M - dockW;
         int bodyH = height - M * 2;
-        conH = Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
+        conH = conHPref > 0 ? Math.max(60, Math.min(conHPref, bodyH - 140)) : Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
         conY = height - M - conH;
         edY = M;
         edH = conY - 6 - edY;
@@ -421,6 +449,7 @@ public class AdminScreen extends Screen {
         syncTextInput();
         updateCamera();
         hits.clear();
+        tip = null;
         btns.clear();
         docHits.clear();
         consoleHits.clear();
@@ -438,12 +467,13 @@ public class AdminScreen extends Screen {
             drawFollowBadge(g);
             return;
         }
-        drawTopBar(g);
         drawRoster(g);
         drawDock(g, sel);
         drawConsole(g, sel);
+        drawGrips(g);
         drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
+        drawTip(g);
         super.extractRenderState(g);
     }
 
@@ -471,6 +501,48 @@ public class AdminScreen extends Screen {
         else g.fill(ix, iy, ix + 6, iy + 6, ic);
         g.text(font, label, ix + 10, y + (h - 8) / 2, ic, false);
         if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    /** Icon-only button. kind: 0 play, 1 stop, 2 save, 3 docs. */
+    private void symButton(GuiGraphicsExtractor g, int x, int y, int w, int h, int kind, int color, boolean primary, boolean enabled, String tooltip, Runnable r) {
+        boolean hover = enabled && Ui.in(mx, my, x, y, w, h);
+        int bg;
+        if (!enabled) bg = 0xFF17171C;
+        else if (primary) bg = Ui.alpha(color, hover ? 0xFF : 0xE0);
+        else bg = hover ? 0xFF2C2C36 : 0xFF202028;
+        Ui.rrect(g, x, y, w, h, 5, bg);
+        int ic = !enabled ? Ui.FAINT : (primary ? 0xFF0C0C10 : Ui.TEXT);
+        int cx = x + w / 2, cy = y + h / 2;
+        switch (kind) {
+            case 0 -> Ui.tri(g, cx - 3, cy - 4, 8, ic);
+            case 1 -> g.fill(cx - 4, cy - 4, cx + 4, cy + 4, ic);
+            case 2 -> { // floppy disk
+                g.fill(cx - 5, cy - 5, cx + 5, cy + 5, ic);
+                g.fill(cx - 3, cy - 5, cx + 2, cy - 2, bg);
+                g.fill(cx - 3, cy + 1, cx + 3, cy + 5, bg);
+                g.fill(cx - 2, cy + 2, cx + 2, cy + 3, ic);
+            }
+            default -> { // book
+                g.fill(cx - 5, cy - 5, cx + 5, cy + 5, ic);
+                g.fill(cx - 4, cy - 4, cx - 1, cy + 4, bg);
+                g.fill(cx + 1, cy - 4, cx + 4, cy + 4, bg);
+                g.fill(cx - 3, cy - 2, cx - 2, cy - 1, ic);
+                g.fill(cx - 3, cy + 1, cx - 2, cy + 2, ic);
+                g.fill(cx + 2, cy - 2, cx + 3, cy - 1, ic);
+                g.fill(cx + 2, cy + 1, cx + 3, cy + 2, ic);
+            }
+        }
+        if (Ui.in(mx, my, x, y, w, h)) tip = tooltip;
+        if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    private void drawTip(GuiGraphicsExtractor g) {
+        if (tip == null) return;
+        int tw = font.width(tip) + 12;
+        int x = Math.min(mx + 10, width - tw - 4), y = my + 14;
+        if (y + 16 > height) y = my - 20;
+        Ui.rrect(g, x, y, tw, 15, 4, 0xF21E1E26);
+        g.text(font, tip, x + 6, y + 4, Ui.TEXT, false);
     }
 
     private static String statusOf(NpcInfo n) {
@@ -541,13 +613,26 @@ public class AdminScreen extends Screen {
                     Ui.rrect(g, cx, cy, cw, 13, 6, 0xF0131318);
                     g.fill(cx + 6, cy + 4, cx + 10, cy + 8, statusColor(info));
                     g.text(font, nm, cx + 14, cy + 3, Ui.TEXT, false);
+                    if (!info.say().isEmpty()) {
+                        List<String> bl = Ui.wrap(font, info.say(), 130);
+                        if (bl.size() > 5) { bl = new ArrayList<>(bl.subList(0, 5)); bl.set(4, bl.get(4) + "..."); }
+                        int bw2 = 0;
+                        for (String s : bl) bw2 = Math.max(bw2, font.width(s));
+                        bw2 += 14;
+                        int bh2 = bl.size() * 10 + 10;
+                        int bxx = (int) foot[0] - bw2 / 2, byy = cy - bh2 - 7;
+                        Ui.rrect(g, bxx - 1, byy - 1, bw2 + 2, bh2 + 2, 7, 0x40000000);
+                        Ui.rrect(g, bxx, byy, bw2, bh2, 6, 0xFFF6F6FA);
+                        int tx2 = (int) foot[0];
+                        g.fill(tx2 - 4, byy + bh2, tx2 + 4, byy + bh2 + 1, 0xFFF6F6FA);
+                        g.fill(tx2 - 3, byy + bh2 + 1, tx2 + 3, byy + bh2 + 2, 0xFFF6F6FA);
+                        g.fill(tx2 - 2, byy + bh2 + 2, tx2 + 2, byy + bh2 + 3, 0xFFF6F6FA);
+                        g.fill(tx2 - 1, byy + bh2 + 3, tx2 + 1, byy + bh2 + 4, 0xFFF6F6FA);
+                        for (int li = 0; li < bl.size(); li++) g.text(font, bl.get(li), bxx + 7, byy + 5 + li * 10, 0xFF17171E, false);
+                    }
                 }
             }
         }
-        // focus marker (this is where "Spawn" will put a worker)
-        int cx = (int) (width * AdminState.centerX), cy = (int) (height * AdminState.centerY);
-        g.fill(cx - 5, cy, cx + 6, cy + 1, 0x99FFFFFF);
-        g.fill(cx, cy - 5, cx + 1, cy + 6, 0x99FFFFFF);
     }
 
     // ================================================================ top bar
@@ -576,17 +661,32 @@ public class AdminScreen extends Screen {
     private int rosterBottom() { return height - M - 8; }
 
     private NpcInfo rosterAt(double x, double y) {
-        if (x < M + 6 || x > M + cardL - 6 || y < rosterTop() || y >= rosterBottom()) return null;
+        if (!rosterOpen || x < M + 6 || x > M + cardL - 6 || y < rosterTop() || y >= rosterBottom()) return null;
         int idx = rosterScroll + (int) ((y - rosterTop()) / CARD_H);
         if (idx >= 0 && idx < ClientData.npcs.size()) return ClientData.npcs.get(idx);
         return null;
     }
 
     private void drawRoster(GuiGraphicsExtractor g) {
-        int cx = M, cy = M, cw = cardL, ch = height - M * 2;
+        int cx = M, cy = M, cw = cardL, ch = rosterOpen ? height - M * 2 : 44;
         Ui.card(g, cx, cy, cw, ch);
+        if (!rosterOpen) {
+            // collapsed: a small tab with a people icon, the worker count and an expand chevron
+            boolean hv = Ui.in(mx, my, cx, cy, cw, ch);
+            if (hv) { Ui.rrect(g, cx + 3, cy + 3, cw - 6, ch - 6, 6, 0x20FFFFFF); tip = "Show workers"; }
+            Ui.rrect(g, cx + 12, cy + 9, 6, 6, 3, Ui.TEXT);
+            Ui.rrect(g, cx + 9, cy + 17, 12, 6, 3, Ui.TEXT);
+            String n = String.valueOf(ClientData.npcs.size());
+            g.text(font, n, cx + 15 - font.width(n) / 2 + 12, cy + 12, Ui.DIM, false);
+            g.text(font, ">", cx + cw / 2 - 2, cy + 30, Ui.DIM, false);
+            btns.add(new Btn(cx, cy, cw, ch, () -> rosterOpen = true));
+            return;
+        }
         g.text(font, "Workers", cx + 12, cy + 12, Ui.TEXT, false);
-        button(g, cx + cw - 30, cy + 8, 22, 18, "+", Ui.GREEN, true, true, this::spawn);
+        button(g, cx + cw - 54, cy + 8, 22, 18, "+", Ui.GREEN, true, true, this::spawn);
+        button(g, cx + cw - 28, cy + 8, 22, 18, "<", Ui.DIM, false, true, () -> rosterOpen = false);
+        if (Ui.in(mx, my, cx + cw - 54, cy + 8, 22, 18)) tip = "Spawn a worker";
+        if (Ui.in(mx, my, cx + cw - 28, cy + 8, 22, 18)) tip = "Collapse";
         List<NpcInfo> list = ClientData.npcs;
         int cap = Math.max(1, (rosterBottom() - rosterTop()) / CARD_H);
         rosterScroll = Math.max(0, Math.min(rosterScroll, Math.max(0, list.size() - cap)));
@@ -641,16 +741,16 @@ public class AdminScreen extends Screen {
         Ui.card(g, dockX, edY, dockW, edH);
         Doc doc = currentDoc();
         boolean ready = sel != null && doc != null;
-        int bh = 18, by = edY + 8;
-        int bx = dockX + dockW - 8;
-        bx -= 40;
-        button(g, bx, by, 40, bh, docsOpen ? "Code" : "Docs", Ui.PURPLE, docsOpen, true, () -> docsOpen = !docsOpen);
-        bx -= 44;
-        button(g, bx, by, 40, bh, "Save", Ui.ACCENT, false, ready, this::saveCurrent);
-        bx -= 48;
-        iconButton(g, bx, by, 44, bh, 1, "Stop", Ui.RED, sel != null && sel.running(), () -> sendSelected("stop"));
-        bx -= 50;
-        iconButton(g, bx, by, 46, bh, 0, "Run", Ui.GREEN, ready, this::runSelected);
+        int bh = 18, by = edY + 8, bw = 26;
+        int bx = dockX + dockW - 8 - bw;
+        symButton(g, bx, by, bw, bh, 3, Ui.PURPLE, docsOpen, true, docsOpen ? "Back to code (F1)" : "API docs (F1)", () -> docsOpen = !docsOpen);
+        bx -= bw + 4;
+        symButton(g, bx, by, bw, bh, 2, Ui.ACCENT, false, ready, "Save (Ctrl+S)", this::saveCurrent);
+        bx -= bw + 4;
+        symButton(g, bx, by, bw, bh, 1, Ui.RED, true, sel != null && sel.running(), "Stop (Shift+F5)", () -> sendSelected("stop"));
+        bx -= bw + 4;
+        symButton(g, bx, by, bw, bh, 0, Ui.GREEN, true, ready, "Run (Ctrl+Enter)", this::runSelected);
+        bx += 0;
         String title = sel == null ? "No worker selected" : (doc == null ? "Loading..." : doc.name + ".py");
         String shown = bx - dockX - 28 < 36 ? "" : font.plainSubstrByWidth(title, bx - dockX - 28);
         g.text(font, shown, dockX + 12, edY + 13, doc != null ? Ui.TEXT : Ui.DIM, false);
@@ -718,11 +818,11 @@ public class AdminScreen extends Screen {
         for (String t : tips) rows.add(new DocRow(3, t, null, Ui.TEXT));
         rows.add(new DocRow(0, "EXAMPLE", null, Ui.ACCENT));
         String[] code = {
-                "x, y, z = npc.pos()",
+                "x, y, z = pos()",
                 "for i in range(1, 9):",
                 "    try:",
-                "        npc.mine(x + i, y, z)",
-                "        npc.move_to(x + i, y, z)",
+                "        mine(x + i, y, z)",
+                "        move_to(x + i, y, z)",
                 "    except NpcError as e:",
                 "        print(\"stuck:\", e)",
                 "        break",
@@ -771,8 +871,7 @@ public class AdminScreen extends Screen {
                             g.outline(x + pad - 3, cy, inner + 6, rh - 2, Ui.alpha(Ui.ACCENT, 0x80));
                         }
                         int tx = x + pad;
-                        g.text(font, "npc.", tx, cy + 2, Ui.DIM, false);
-                        tx += font.width("npc.");
+
                         g.text(font, a.name, tx, cy + 2, 0xFF4EC9B0, false);
                         tx += font.width(a.name);
                         StringBuilder ps = new StringBuilder("(");
@@ -881,7 +980,7 @@ public class AdminScreen extends Screen {
     }
 
     private void drawHints(GuiGraphicsExtractor g) {
-        String[][] keys = {{"WASD", "pan"}, {"Q E", "rotate"}, {"Wheel", "zoom"}, {"R F", "layer"}, {"C V", "cutaway"}, {"Esc", "menu"}};
+        String[][] keys = {{"WASD", "pan"}, {"Q E", "rotate"}, {"Wheel", "zoom"}, {"Esc", "menu"}};
         int total = 0;
         for (String[] k : keys) total += font.width(k[0]) + 8 + 4 + font.width(k[1]) + 12;
         total -= 12;
@@ -904,7 +1003,7 @@ public class AdminScreen extends Screen {
     private void drawWelcome(GuiGraphicsExtractor g) {
         int w = Math.min(240, dockX - leftW - M - 16);
         if (w < 160) return;
-        int x = (leftW + dockX - M) / 2 - w / 2, y = M + 40;
+        int x = (leftW + dockX - M) / 2 - w / 2, y = M + 8;
         String[] steps = {"1   Press + to spawn a worker", "2   Select it and write its script", "3   Press Run and watch it work"};
         int h = 44 + steps.length * 14 + 32;
         Ui.card(g, x, y, w, h);

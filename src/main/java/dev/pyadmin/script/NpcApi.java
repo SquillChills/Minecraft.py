@@ -64,6 +64,7 @@ public final class NpcApi {
     public static NpcAction action(String op, JsonObject a) {
         return switch (op) {
             case "move_to" -> new Actions.Move(i(a, "x"), i(a, "y"), i(a, "z"));
+            case "move" -> new Actions.MoveDir(a.get("direction").getAsString(), a.has("steps") ? a.get("steps").getAsInt() : 1);
             case "mine" -> new Actions.Mine(pos(a));
             case "place" -> new Actions.Place(pos(a), item(s(a, "item")));
             case "deposit" -> new Actions.Transfer(true, pos(a),
@@ -92,10 +93,8 @@ public final class NpcApi {
                 return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));
             }
             case "say":
-                if (world.getServer() != null) {
-                    world.getServer().getPlayerList().broadcastSystemMessage(Component.literal("<" + npc.getNpcName() + "> " + s(a, "msg")), false);
+                npc.setSay(s(a, "msg"));
                     dev.pyadmin.net.AdminHandler.log(npc, "[say] " + s(a, "msg"));
-                }
                 return JsonNull.INSTANCE;
             case "block_at": {
                 BlockPos p = pos(a);

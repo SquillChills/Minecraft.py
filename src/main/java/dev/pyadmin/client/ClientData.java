@@ -19,7 +19,7 @@ import java.util.Set;
 /** Client-side mirror of what the server tells the admin (NPC list, consoles, script names, unlocked chunks). */
 public final class ClientData {
     public record NpcInfo(int id, String name, String script, boolean running, String inv, int line, String activity,
-                          String err, int errLine, float hp) {}
+                          String err, int errLine, float hp, String say) {}
 
     /** An open script: one per NPC, kept (with unsaved edits) while the world is open. */
     public static final class Doc {
@@ -97,7 +97,7 @@ public final class ClientData {
                     list.add(new NpcInfo(n.get("id").getAsInt(), n.get("name").getAsString(), n.get("script").getAsString(),
                             n.get("running").getAsBoolean(), n.get("inv").getAsString(), n.get("line").getAsInt(),
                             n.get("activity").getAsString(), n.get("err").getAsString(), n.get("errLine").getAsInt(),
-                            n.get("hp").getAsFloat()));
+                            n.get("hp").getAsFloat(), n.has("say") ? n.get("say").getAsString() : ""));
                 }
                 npcs = list;
                 if (selectedInfo() == null) selected = -1;

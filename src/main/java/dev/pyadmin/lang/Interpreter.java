@@ -98,6 +98,10 @@ public final class Interpreter {
     public Interpreter(Host host) {
         this.host = host;
         root.vars.put("npc", new ApiObj());
+        root.vars.put("North", "north");
+        root.vars.put("East", "east");
+        root.vars.put("South", "south");
+        root.vars.put("West", "west");
         installBuiltins();
     }
 

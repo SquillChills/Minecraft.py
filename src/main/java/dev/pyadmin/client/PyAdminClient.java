@@ -44,12 +44,14 @@ public class PyAdminClient implements ClientModInitializer {
                 mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
             }
             if (mc.level != null && mc.level.getGameTime() % 10 == 0) ChunkSweep.tick(mc);
+            if (AdminState.active) RenderCompat.apply(mc); else RenderCompat.restore(mc);
             // Developer worlds: always show the admin UI (e.g. on join, or after closing the pause menu)
             if (AdminState.developer && mc.level != null && mc.player != null && mc.gui.screen() == null) AdminState.enter(mc);
         });
 
         ClientPlayNetworking.registerGlobalReceiver(S2CPayload.ID, (payload, ctx) -> ClientData.handle(payload.json()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
+            RenderCompat.restore(mc);
             AdminState.developer = false;
             AdminState.reset(mc);
             ClientData.reset();

@@ -17,6 +17,7 @@ public abstract class EntityRenderDispatcherMixin {
     private void pyadmin$hideLocked(Entity entity, Frustum frustum, double x, double y, double z, float partial,
                                     CallbackInfoReturnable<Boolean> cir) {
         if (AdminState.active && entity.getId() == AdminState.followId) { cir.setReturnValue(false); return; }
+        if (AdminState.active && entity instanceof net.minecraft.client.player.LocalPlayer) { cir.setReturnValue(false); return; }
         if (AdminState.active && !ClientData.isUnlocked(entity.getX(), entity.getZ())) cir.setReturnValue(false);
     }
 }
