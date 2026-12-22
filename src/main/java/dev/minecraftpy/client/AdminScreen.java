@@ -1,0 +1,1040 @@
+package dev.minecraftpy.client;
+
+import com.google.gson.JsonObject;
+import net.minecraft.world.item.ItemStack;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.minecraftpy.client.ClientData.Doc;
+import dev.minecraftpy.client.ClientData.NpcInfo;
+import dev.minecraftpy.client.ui.CodeEditor;
+import dev.minecraftpy.client.ui.Ui;
+import dev.minecraftpy.entity.NpcEntity;
+import dev.minecraftpy.script.ApiSpec;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The server-admin "IDE": the isometric world in the middle, a worker roster on the left and a docked code editor,
+ * console and API reference on the right.
+ */
+public class AdminScreen extends Screen {
+    private record Hit(int id, int x1, int y1, int x2, int y2) {}
+    private record Btn(int x, int y, int w, int h, Runnable action) {}
+    private record DocHit(int x, int y, int w, int h, ApiSpec.Api api) {}
+    private record ConsoleHit(int y, int line) {}
+
+    private static final int M = 8;          // outer margin of the floating cards
+    private static final int TOP_H = M;
+    private static final int[] AVATARS = {0xFF38BDF8, 0xFF4ADE80, 0xFFFBBF24, 0xFFC084FC, 0xFFF472B6, 0xFFFB923C, 0xFF2DD4BF, 0xFFA3E635};
+    private static final Pattern LINE_REF = Pattern.compile("line (\\d+)");
+
+    private final List<Hit> hits = new ArrayList<>();
+    private final List<Btn> btns = new ArrayList<>();
+    private final List<DocHit> docHits = new ArrayList<>();
+    private final List<ConsoleHit> consoleHits = new ArrayList<>();
+
+    // layout (recomputed every frame)
+    private int leftW, cardL, dockX, dockW, edY, edH, conY, conH, hintY;
+    private int mx, my;
+
+    private boolean editorFocused, draggingEditor, docsOpen, layerAuto = true;
+    private int dockWPref = -1, conHPref = -1, pendingSelect = -1;
+    private boolean resizeW, resizeH, dragPan, panMoved;
+    private double panDownX, panDownY;
+    private final java.util.Set<Integer> knownIds = new java.util.HashSet<>();
+    private boolean knownInit;
+    private int dbg;
+    private boolean rosterOpen = true;
+    private String tip;
+    private boolean textOn;
+
+    private void syncTextInput() {
+        boolean want = isInputCaptured();
+        if (want == textOn) return;
+        textOn = want;
+        if (want) minecraft.textInputManager().startTextInput(this);
+        else minecraft.textInputManager().stopTextInput(this);
+    }
+
+    @Override
+    public void removed() {
+        if (textOn) { textOn = false; minecraft.textInputManager().stopTextInput(this); }
+        super.removed();
+    }
+    private int docsScroll, consoleScroll, rosterScroll;
+    private long lastNanos = System.nanoTime(), lastClickTime;
+    private double lastClickX, lastClickY;
+    private int clickCount;
+    private int tickCounter;
+    private double sentX = Double.NaN, sentY, sentZ;
+
+    public AdminScreen() {
+        super(Component.literal("Minecraft.py"));
+    }
+
+    @Override
+    public boolean isPauseScreen() { return false; }
+
+    /** Tells the window to deliver text input (SDL only sends characters while a text field is "capturing"). */
+    @Override
+    public boolean isInputCaptured() {
+        return editorFocused && AdminState.followId < 0 && !docsOpen && currentDoc() != null;
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor context) {
+        // keep the world visible: no dimming or blur
+    }
+
+    // ================================================================ actions
+
+    private void spawn() {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "spawn");
+        o.addProperty("x", Math.floor(AdminState.fx) + 0.5);
+        o.addProperty("y", AdminState.fy);
+        o.addProperty("z", Math.floor(AdminState.fz) + 0.5);
+        AdminState.send(o);
+    }
+
+    private static String scriptNameOf(NpcInfo n) {
+        return n.script().isEmpty() ? n.name().toLowerCase() : n.script();
+    }
+
+    private Doc currentDoc() {
+        return ClientData.selected < 0 ? null : ClientData.DOCS.get(ClientData.selected);
+    }
+
+    private void ensureDoc(NpcInfo n) {
+        if (n == null) return;
+        Doc d = ClientData.DOCS.get(n.id());
+        if (d == null) {
+            if (ClientData.REQUESTED.add(n.id())) {
+                JsonObject o = new JsonObject();
+                o.addProperty("t", "get_script");
+                o.addProperty("id", n.id());
+                o.addProperty("name", scriptNameOf(n));
+                AdminState.send(o);
+            }
+            return;
+        }
+        d.editor.commands = cmd -> {
+            if (cmd.equals("run")) runSelected();
+            else if (cmd.equals("save")) saveCurrent();
+        };
+    }
+
+    private void saveCurrent() {
+        Doc d = currentDoc();
+        if (d == null) return;
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "save");
+        o.addProperty("name", d.name);
+        o.addProperty("src", d.editor.text());
+        AdminState.send(o);
+        d.editor.dirty = false;
+    }
+
+    private void runSelected() {
+        NpcInfo n = ClientData.selectedInfo();
+        Doc d = currentDoc();
+        if (n == null || d == null) return;
+        saveCurrent();
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "run");
+        o.addProperty("id", n.id());
+        o.addProperty("name", d.name);
+        AdminState.send(o);
+    }
+
+    private void sendSelected(String type) {
+        if (ClientData.selected < 0) return;
+        JsonObject o = new JsonObject();
+        o.addProperty("t", type);
+        o.addProperty("id", ClientData.selected);
+        AdminState.send(o);
+    }
+
+    // ================================================================ input
+
+    @Override
+    public void onClose() {
+        if (AdminState.developer) { // Developer worlds never leave admin view; Esc opens the pause menu
+            minecraft.gui.setScreen(new PauseScreen(true));
+            return;
+        }
+        AdminState.exit(minecraft);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        Doc doc = currentDoc();
+        if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen key={} focused={} doc={} docsOpen={} follow={} sel={}", key, editorFocused, doc != null, docsOpen, AdminState.followId, ClientData.selected);
+        if (key == InputConstants.KEY_F1) { docsOpen = !docsOpen; return true; }
+        if (AdminState.followId >= 0) {
+            if (key == InputConstants.KEY_ESCAPE) AdminState.followId = -1;
+            return true;
+        }
+        if (key == InputConstants.KEY_ESCAPE) {
+            if (editorFocused && doc != null) {
+                if (!doc.editor.keyPressed(event, minecraft)) editorFocused = false;
+                return true;
+            }
+            if (docsOpen) { docsOpen = false; return true; }
+            if (AdminState.followId >= 0) { AdminState.followId = -1; return true; }
+            onClose();
+            return true;
+        }
+        if (key == InputConstants.KEY_F5) {
+            if (event.hasShiftDown()) sendSelected("stop"); else runSelected();
+            return true;
+        }
+        if (editorFocused && doc != null && !docsOpen) {
+            doc.editor.keyPressed(event, minecraft);
+            return true; // swallow everything while typing so camera keys don't fire
+        }
+        if (MinecraftPyClient.TOGGLE.matches(event)) {
+            onClose();
+            return true;
+        }
+        switch (key) {
+            case InputConstants.KEY_Q -> AdminState.targetYaw -= 90f;
+            case InputConstants.KEY_E -> AdminState.targetYaw += 90f;
+                        case InputConstants.KEY_N -> spawn();
+            default -> {
+                return super.keyPressed(event);
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        Doc doc = currentDoc();
+        if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen char={} focused={} doc={} docsOpen={}", event.codepoint(), editorFocused, doc != null, docsOpen);
+        if (!editorFocused && doc != null && !docsOpen && AdminState.followId < 0 && mx >= dockX && my < conY) editorFocused = true;
+        if (editorFocused && doc != null && !docsOpen) return doc.editor.charTyped(event.codepoint());
+        return super.charTyped(event);
+    }
+
+    private boolean inUi(double x, double y) {
+        return y < TOP_H || (x < leftW && (rosterOpen || y < M + 44)) || x >= dockX - M;
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (AdminState.followId >= 0) return true;
+        Doc doc = currentDoc();
+        if (x >= dockX && y >= TOP_H) {
+            if (y >= conY) { consoleScroll = Math.max(0, consoleScroll + (int) Math.signum(v) * 3); return true; }
+            if (docsOpen) { docsScroll = Math.max(0, docsScroll - (int) (v * 24)); return true; }
+            if (doc != null) return doc.editor.mouseScrolled(x, y, v, InputConstants.isKeyDown(InputConstants.KEY_LSHIFT));
+            return true;
+        }
+        if (rosterOpen && x < leftW && y >= TOP_H) { rosterScroll = Math.max(0, rosterScroll - (int) Math.signum(v)); return true; }
+        if (inUi(x, y)) return true;
+        AdminState.zoom = Math.clamp(AdminState.zoom * (float) Math.pow(0.88, v), 4f, 40f);
+        return true;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (AdminState.followId >= 0) return true;
+        if (!event.isLeftMouse()) return false;
+        double x = event.x(), y = event.y();
+        if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen click x={} y={} dockX={} conY={} doc={} sel={}", (int) event.x(), (int) event.y(), dockX, conY, currentDoc() != null, ClientData.selected);
+        long now = System.currentTimeMillis();
+        if (now - lastClickTime < 350 && Math.abs(x - lastClickX) < 4 && Math.abs(y - lastClickY) < 4) clickCount++;
+        else clickCount = 1;
+        lastClickTime = now;
+        lastClickX = x;
+        lastClickY = y;
+
+        for (int i = btns.size() - 1; i >= 0; i--) {
+            Btn b = btns.get(i);
+            if (Ui.in(x, y, b.x(), b.y(), b.w(), b.h())) {
+                b.action().run();
+                return true;
+            }
+        }
+        // roster
+        if (x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
+        if (x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
+        NpcInfo clicked = rosterAt(x, y);
+        if (clicked != null) {
+            ClientData.selected = clicked.id();
+            consoleScroll = 0;
+            return true;
+        }
+        Doc doc = currentDoc();
+        if (x >= dockX && y >= TOP_H) {
+            if (docsOpen && y < conY) {
+                for (DocHit dh : docHits) {
+                    if (Ui.in(x, y, dh.x(), dh.y(), dh.w(), dh.h())) {
+                        if (doc != null) {
+                            doc.editor.insertText(snippet(dh.api()));
+                            docsOpen = false;
+                            editorFocused = true;
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            }
+            if (y >= conY) {
+                for (ConsoleHit ch : consoleHits) {
+                    if (y >= ch.y() && y < ch.y() + 10 && ch.line() > 0 && doc != null) {
+                        doc.editor.gotoLine(ch.line());
+                        editorFocused = true;
+                        return true;
+                    }
+                }
+                return true;
+            }
+            if (doc != null && !docsOpen && y < conY && !doc.editor.containsPoint(x, y)) editorFocused = true;
+            if (doc != null && doc.editor.containsPoint(x, y)) {
+                editorFocused = true;
+                draggingEditor = true;
+                doc.editor.mouseClicked(x, y, event.hasShiftDown(), clickCount, font);
+                return true;
+            }
+            return true;
+        }
+        if (inUi(x, y)) return true;
+        if (AdminState.followId >= 0) return true;
+
+        // the world: pick the smallest NPC box under the cursor
+        editorFocused = false;
+        Hit best = null;
+        for (Hit h : hits) {
+            if (x >= h.x1() && x <= h.x2() && y >= h.y1() && y <= h.y2()) {
+                if (best == null || (h.x2() - h.x1()) < (best.x2() - best.x1())) best = h;
+            }
+        }
+        pendingSelect = best == null ? -1 : best.id();
+        dragPan = true;
+        panMoved = false;
+        panDownX = x;
+        panDownY = y;
+        consoleScroll = 0;
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        Doc doc = currentDoc();
+        if (resizeW) { dockWPref = (int) (width - M - event.x() - M / 2); return true; }
+        if (resizeH) { conHPref = (int) (height - M - event.y() - 3); return true; }
+        if (dragPan) {
+            if (!panMoved && Math.hypot(event.x() - panDownX, event.y() - panDownY) > 3) panMoved = true;
+            if (panMoved) {
+                double upp = 2.0 * AdminState.zoom / height;
+                AdminState.pan(dy * upp / Math.sin(Math.toRadians(AdminState.PITCH)), -dx * upp);
+            }
+            return true;
+        }
+        if (draggingEditor && doc != null) return doc.editor.mouseDragged(event.x(), event.y(), font);
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        Doc doc = currentDoc();
+        if (doc != null) doc.editor.mouseReleased();
+        draggingEditor = false;
+        if (dragPan && !panMoved) { ClientData.selected = pendingSelect; consoleScroll = 0; }
+        dragPan = false;
+        resizeW = false;
+        resizeH = false;
+        return super.mouseReleased(event);
+    }
+
+    private void drawGrips(GuiGraphicsExtractor g) {
+        boolean hw = resizeW || Ui.in(mx, my, dockX - M, M, M, height - M * 2);
+        boolean hh = resizeH || Ui.in(mx, my, dockX, conY - 6, dockW, 6);
+        Ui.rrect(g, dockX - 5, edY + edH / 2 - 14, 3, 28, 1, hw ? Ui.ACCENT : 0x55FFFFFF);
+        Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
+    }
+
+    private static String snippet(ApiSpec.Api a) {
+        StringBuilder sb = new StringBuilder().append(a.name).append('(');
+        for (int i = 0; i < a.params.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(a.params.get(i).name());
+        }
+        return sb.append(')').toString();
+    }
+
+    // ================================================================ frame
+
+    private void updateCamera() {
+        long now = System.nanoTime();
+        double dt = Math.min(0.1, (now - lastNanos) / 1e9);
+        lastNanos = now;
+        AdminState.recentre();
+        if (layerAuto && minecraft.level != null) {
+            Entity focusNpc = ClientData.selected >= 0 ? minecraft.level.getEntity(ClientData.selected) : null;
+            if (focusNpc == null) for (Entity e : minecraft.level.entitiesForRendering()) if (e instanceof NpcEntity) { focusNpc = e; break; }
+            double target = focusNpc != null ? Math.floor(focusNpc.getY())
+                    : minecraft.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, (int) Math.floor(AdminState.fx), (int) Math.floor(AdminState.fz)) - 1;
+            AdminState.fy += (target - AdminState.fy) * Math.min(1.0, dt * 6.0);
+            if (Math.abs(target - AdminState.fy) < 0.02) AdminState.fy = target;
+        }
+        double fwd = 0, right = 0;
+        if (!editorFocused && AdminState.followId < 0) {
+            if (InputConstants.isKeyDown(InputConstants.KEY_W)) fwd += 1;
+            if (InputConstants.isKeyDown(InputConstants.KEY_S)) fwd -= 1;
+            if (InputConstants.isKeyDown(InputConstants.KEY_D)) right += 1;
+            if (InputConstants.isKeyDown(InputConstants.KEY_A)) right -= 1;
+        }
+        boolean fast = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT);
+        double speed = AdminState.zoom * 1.4 * dt * (fast ? 2.5 : 1.0);
+        AdminState.pan(fwd * speed, right * speed);
+        AdminState.version++;
+        AdminState.yaw += (AdminState.targetYaw - AdminState.yaw) * (float) Math.min(1.0, dt * 10.0);
+    }
+
+    @Override
+    public void tick() {
+        if (AdminState.followId >= 0 && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
+        syncHands();
+        // keep the (spectator) player under the camera so the surrounding chunks stay loaded
+        if (++tickCounter % 5 != 0) return;
+        double dx = AdminState.fx - sentX, dy = AdminState.fy - sentY, dz = AdminState.fz - sentZ;
+        if (Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 1.0) {
+            JsonObject o = new JsonObject();
+            o.addProperty("t", "move");
+            o.addProperty("x", AdminState.fx);
+            o.addProperty("y", AdminState.fy);
+            o.addProperty("z", AdminState.fz);
+            AdminState.send(o);
+            sentX = AdminState.fx;
+            sentY = AdminState.fy;
+            sentZ = AdminState.fz;
+        }
+    }
+
+    private void layout() {
+        cardL = rosterOpen ? Math.max(130, Math.min(170, (int) (width * 0.16))) : 36;
+        leftW = cardL + M * 2;
+        dockW = dockWPref > 0 ? Math.max(220, Math.min(dockWPref, width - M * 2 - 120 - 36)) : Math.max(260, Math.min(460, (int) (width * 0.40)));
+        if (leftW + dockW + M > width - 110) dockW = Math.max(200, width - 110 - leftW - M);
+        dockX = width - M - dockW;
+        int bodyH = height - M * 2;
+        conH = conHPref > 0 ? Math.max(60, Math.min(conHPref, bodyH - 140)) : Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
+        conY = height - M - conH;
+        edY = M;
+        edH = conY - 6 - edY;
+        hintY = height - M - 20;
+        AdminState.centerX = (leftW + dockX - M) / 2f / width;
+        AdminState.centerY = (TOP_H + hintY) / 2f / height;
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        mx = (int) minecraft.mouseHandler.getScaledXPos(minecraft.getWindow());
+        my = (int) minecraft.mouseHandler.getScaledYPos(minecraft.getWindow());
+        layout();
+        syncTextInput();
+        updateCamera();
+        hits.clear();
+        tip = null;
+        btns.clear();
+        docHits.clear();
+        consoleHits.clear();
+        for (NpcInfo n : ClientData.npcs) {
+            if (knownIds.add(n.id()) && knownInit && ClientData.selected < 0) { ClientData.selected = n.id(); editorFocused = true; docsOpen = false; }
+        }
+        knownInit = true;
+        if (ClientData.selected < 0 && ClientData.npcs.size() == 1) ClientData.selected = ClientData.npcs.get(0).id();
+        NpcInfo sel = ClientData.selectedInfo();
+        ensureDoc(sel);
+
+        if (AdminState.followId >= 0 && (minecraft.level == null || minecraft.level.getEntity(AdminState.followId) == null)) AdminState.followId = -1;
+        if (AdminState.followId < 0) drawWorldOverlay(g);
+        if (AdminState.followId >= 0) {
+            drawFollowBadge(g);
+            return;
+        }
+        drawRoster(g);
+        drawDock(g, sel);
+        drawConsole(g, sel);
+        drawGrips(g);
+        drawHints(g);
+        if (ClientData.npcs.isEmpty()) drawWelcome(g);
+        drawTip(g);
+        super.extractRenderState(g);
+    }
+
+    // ================================================================ widgets
+
+    private void button(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, int color, boolean primary, boolean enabled, Runnable r) {
+        boolean hover = enabled && Ui.in(mx, my, x, y, w, h);
+        int bg;
+        if (!enabled) bg = 0xFF17171C;
+        else if (primary) bg = Ui.alpha(color, hover ? 0xFF : 0xE0);
+        else bg = hover ? 0xFF2C2C36 : 0xFF202028;
+        Ui.round(g, x, y, w, h, bg);
+        int tc = !enabled ? Ui.FAINT : (primary ? 0xFF0C0C10 : Ui.TEXT);
+        g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, tc, false);
+        if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    private void iconButton(GuiGraphicsExtractor g, int x, int y, int w, int h, int kind, String label, int color, boolean enabled, Runnable r) {
+        boolean hover = enabled && Ui.in(mx, my, x, y, w, h);
+        Ui.round(g, x, y, w, h, enabled ? Ui.alpha(color, hover ? 0xFF : 0xE0) : 0xFF17171C);
+        int ic = enabled ? 0xFF0C0C10 : Ui.FAINT;
+        int tw = font.width(label);
+        int ix = x + (w - tw - 11) / 2 + 1, iy = y + (h - 7) / 2;
+        if (kind == 0) Ui.tri(g, ix, iy, 7, ic);
+        else g.fill(ix, iy, ix + 6, iy + 6, ic);
+        g.text(font, label, ix + 10, y + (h - 8) / 2, ic, false);
+        if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    /** Icon-only button. kind: 0 play, 1 stop, 2 save, 3 docs. */
+    private void symButton(GuiGraphicsExtractor g, int x, int y, int w, int h, int kind, int color, boolean primary, boolean enabled, String tooltip, Runnable r) {
+        boolean hover = enabled && Ui.in(mx, my, x, y, w, h);
+        int bg;
+        if (!enabled) bg = 0xFF17171C;
+        else if (primary) bg = Ui.alpha(color, hover ? 0xFF : 0xE0);
+        else bg = hover ? 0xFF2C2C36 : 0xFF202028;
+        Ui.rrect(g, x, y, w, h, 5, bg);
+        int ic = !enabled ? Ui.FAINT : (primary ? 0xFF0C0C10 : Ui.TEXT);
+        int cx = x + w / 2, cy = y + h / 2;
+        switch (kind) {
+            case 0 -> Ui.tri(g, cx - 3, cy - 4, 8, ic);
+            case 1 -> g.fill(cx - 4, cy - 4, cx + 4, cy + 4, ic);
+            case 2 -> { // floppy disk
+                g.fill(cx - 5, cy - 5, cx + 5, cy + 5, ic);
+                g.fill(cx - 3, cy - 5, cx + 2, cy - 2, bg);
+                g.fill(cx - 3, cy + 1, cx + 3, cy + 5, bg);
+                g.fill(cx - 2, cy + 2, cx + 2, cy + 3, ic);
+            }
+            default -> { // book
+                g.fill(cx - 5, cy - 5, cx + 5, cy + 5, ic);
+                g.fill(cx - 4, cy - 4, cx - 1, cy + 4, bg);
+                g.fill(cx + 1, cy - 4, cx + 4, cy + 4, bg);
+                g.fill(cx - 3, cy - 2, cx - 2, cy - 1, ic);
+                g.fill(cx - 3, cy + 1, cx - 2, cy + 2, ic);
+                g.fill(cx + 2, cy - 2, cx + 3, cy - 1, ic);
+                g.fill(cx + 2, cy + 1, cx + 3, cy + 2, ic);
+            }
+        }
+        if (Ui.in(mx, my, x, y, w, h)) tip = tooltip;
+        if (enabled) btns.add(new Btn(x, y, w, h, r));
+    }
+
+    private void drawTip(GuiGraphicsExtractor g) {
+        if (tip == null) return;
+        int tw = font.width(tip) + 12;
+        int x = Math.min(mx + 10, width - tw - 4), y = my + 14;
+        if (y + 16 > height) y = my - 20;
+        Ui.rrect(g, x, y, tw, 15, 4, 0xF21E1E26);
+        g.text(font, tip, x + 6, y + 4, Ui.TEXT, false);
+    }
+
+    private static String statusOf(NpcInfo n) {
+        if (n.running()) {
+            return switch (n.activity()) {
+                case "goto" -> "WALKING";
+                case "mine" -> "MINING";
+                case "place" -> "PLACING";
+                case "deposit" -> "DEPOSIT";
+                case "withdraw" -> "WITHDRAW";
+                case "wait" -> "WAITING";
+                default -> "RUNNING";
+            };
+        }
+        return n.err().isEmpty() ? "IDLE" : "ERROR";
+    }
+
+    private static int statusColor(NpcInfo n) {
+        if (n.running()) return n.activity().isEmpty() ? Ui.GREEN : Ui.AMBER;
+        return n.err().isEmpty() ? Ui.DIM : Ui.RED;
+    }
+
+    // ================================================================ world overlay
+
+    private void drawWorldOverlay(GuiGraphicsExtractor g) {
+        float delta = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        // unlocked territory outline
+        if (ClientData.lockActive && ClientData.chunks.size() <= 80) {
+            double y = AdminState.fy;
+            for (long l : ClientData.chunks) {
+                int x0 = ChunkPos.getX(l) * 16, z0 = ChunkPos.getZ(l) * 16;
+                double[] a = AdminState.project(x0, y, z0, width, height), b = AdminState.project(x0 + 16, y, z0, width, height),
+                        c = AdminState.project(x0 + 16, y, z0 + 16, width, height), d = AdminState.project(x0, y, z0 + 16, width, height);
+                int col = Ui.alpha(Ui.ACCENT, 0xB0);
+                Ui.dotted(g, a[0], a[1], b[0], b[1], col);
+                Ui.dotted(g, b[0], b[1], c[0], c[1], col);
+                Ui.dotted(g, c[0], c[1], d[0], d[1], col);
+                Ui.dotted(g, d[0], d[1], a[0], a[1], col);
+            }
+        }
+        // NPC boxes
+        if (minecraft.level != null) {
+            for (Entity e : minecraft.level.entitiesForRendering()) {
+                if (!(e instanceof NpcEntity n)) continue;
+                Vec3 p = n.getPosition(delta);
+                double[] foot = AdminState.project(p.x, p.y, p.z, width, height);
+                double[] head = AdminState.project(p.x, p.y + 1.9, p.z, width, height);
+                int hh = (int) Math.abs(foot[1] - head[1]);
+                int hw = Math.max(4, (int) (hh * 0.3));
+                int x1 = (int) foot[0] - hw, x2 = (int) foot[0] + hw;
+                int y1 = (int) head[1], y2 = (int) foot[1];
+                boolean sel = n.getId() == ClientData.selected;
+                hits.add(new Hit(n.getId(), x1, y1, x2, y2));
+                NpcInfo info = null;
+                for (NpcInfo i : ClientData.npcs) if (i.id() == n.getId()) info = i;
+                int col = sel ? Ui.ACCENT : 0x00000000;
+                // corner brackets instead of a full box
+                int cl = Math.max(3, Math.min(6, hh / 4));
+                g.fill(x1, y1, x1 + cl, y1 + 1, col); g.fill(x1, y1, x1 + 1, y1 + cl, col);
+                g.fill(x2 - cl, y1, x2, y1 + 1, col); g.fill(x2 - 1, y1, x2, y1 + cl, col);
+                g.fill(x1, y2 - 1, x1 + cl, y2, col); g.fill(x1, y2 - cl, x1 + 1, y2, col);
+                g.fill(x2 - cl, y2 - 1, x2, y2, col); g.fill(x2 - 1, y2 - cl, x2, y2, col);
+                if (info != null) {
+                    String nm = info.name();
+                    int cw = font.width(nm) + 22;
+                    int cx = (int) foot[0] - cw / 2, cy = y1 - 17;
+                    Ui.rrect(g, cx - 1, cy - 1, cw + 2, 15, 7, sel ? Ui.alpha(Ui.ACCENT, 0xB0) : 0x30FFFFFF);
+                    Ui.rrect(g, cx, cy, cw, 13, 6, 0xF0131318);
+                    g.fill(cx + 6, cy + 4, cx + 10, cy + 8, statusColor(info));
+                    g.text(font, nm, cx + 14, cy + 3, Ui.TEXT, false);
+                    if (!info.say().isEmpty()) {
+                        List<String> bl = Ui.wrap(font, info.say(), 130);
+                        if (bl.size() > 5) { bl = new ArrayList<>(bl.subList(0, 5)); bl.set(4, bl.get(4) + "..."); }
+                        int bw2 = 0;
+                        for (String s : bl) bw2 = Math.max(bw2, font.width(s));
+                        bw2 += 14;
+                        int bh2 = bl.size() * 10 + 10;
+                        int bxx = (int) foot[0] - bw2 / 2, byy = cy - bh2 - 7;
+                        Ui.rrect(g, bxx - 1, byy - 1, bw2 + 2, bh2 + 2, 7, 0x40000000);
+                        Ui.rrect(g, bxx, byy, bw2, bh2, 6, 0xFFF6F6FA);
+                        int tx2 = (int) foot[0];
+                        g.fill(tx2 - 4, byy + bh2, tx2 + 4, byy + bh2 + 1, 0xFFF6F6FA);
+                        g.fill(tx2 - 3, byy + bh2 + 1, tx2 + 3, byy + bh2 + 2, 0xFFF6F6FA);
+                        g.fill(tx2 - 2, byy + bh2 + 2, tx2 + 2, byy + bh2 + 3, 0xFFF6F6FA);
+                        g.fill(tx2 - 1, byy + bh2 + 3, tx2 + 1, byy + bh2 + 4, 0xFFF6F6FA);
+                        for (int li = 0; li < bl.size(); li++) g.text(font, bl.get(li), bxx + 7, byy + 5 + li * 10, 0xFF17171E, false);
+                    }
+                }
+            }
+        }
+    }
+
+    // ================================================================ top bar
+
+    private void drawTopBar(GuiGraphicsExtractor g) {
+        int nw = ClientData.npcs.size();
+        String chunks = ClientData.lockActive ? ClientData.chunks.size() + (ClientData.chunks.size() == 1 ? " chunk" : " chunks") : "all chunks";
+        String s = nw + (nw == 1 ? " worker" : " workers") + "   \u00b7   " + chunks + "   \u00b7   Y " + (int) AdminState.fy;
+        int pw = 30 + font.width("Minecraft.py") + 14 + font.width(s) + 12, ph = 24;
+        int px = (leftW + dockX - M) / 2 - pw / 2;
+        px = Math.max(leftW, px);
+        if (px + pw > dockX - M) return;
+        Ui.card(g, px, M, pw, ph);
+        Ui.rrect(g, px + 8, M + 6, 12, 12, 3, Ui.ACCENT);
+        g.fill(px + 12, M + 10, px + 16, M + 14, 0xFF131318);
+        g.text(font, "Minecraft.py", px + 27, M + 8, 0xFFFFFFFF, false);
+        g.text(font, s, px + 27 + font.width("Minecraft.py") + 14, M + 8, Ui.DIM, false);
+    }
+
+    // ================================================================ roster
+
+    private static final int CARD_H = 40;
+
+    private int rosterTop() { return M + 38; }
+
+    private int rosterBottom() { return height - M - 8; }
+
+    private NpcInfo rosterAt(double x, double y) {
+        if (!rosterOpen || x < M + 6 || x > M + cardL - 6 || y < rosterTop() || y >= rosterBottom()) return null;
+        int idx = rosterScroll + (int) ((y - rosterTop()) / CARD_H);
+        if (idx >= 0 && idx < ClientData.npcs.size()) return ClientData.npcs.get(idx);
+        return null;
+    }
+
+    private void drawRoster(GuiGraphicsExtractor g) {
+        int cx = M, cy = M, cw = cardL, ch = rosterOpen ? height - M * 2 : 44;
+        Ui.card(g, cx, cy, cw, ch);
+        if (!rosterOpen) {
+            // collapsed: a small tab with a people icon, the worker count and an expand chevron
+            boolean hv = Ui.in(mx, my, cx, cy, cw, ch);
+            if (hv) { Ui.rrect(g, cx + 3, cy + 3, cw - 6, ch - 6, 6, 0x20FFFFFF); tip = "Show workers"; }
+            Ui.rrect(g, cx + 12, cy + 9, 6, 6, 3, Ui.TEXT);
+            Ui.rrect(g, cx + 9, cy + 17, 12, 6, 3, Ui.TEXT);
+            String n = String.valueOf(ClientData.npcs.size());
+            g.text(font, n, cx + 15 - font.width(n) / 2 + 12, cy + 12, Ui.DIM, false);
+            g.text(font, ">", cx + cw / 2 - 2, cy + 30, Ui.DIM, false);
+            btns.add(new Btn(cx, cy, cw, ch, () -> rosterOpen = true));
+            return;
+        }
+        g.text(font, "Workers", cx + 12, cy + 12, Ui.TEXT, false);
+        button(g, cx + cw - 54, cy + 8, 22, 18, "+", Ui.GREEN, true, true, this::spawn);
+        button(g, cx + cw - 28, cy + 8, 22, 18, "<", Ui.DIM, false, true, () -> rosterOpen = false);
+        if (Ui.in(mx, my, cx + cw - 54, cy + 8, 22, 18)) tip = "Spawn a worker";
+        if (Ui.in(mx, my, cx + cw - 28, cy + 8, 22, 18)) tip = "Collapse";
+        List<NpcInfo> list = ClientData.npcs;
+        int cap = Math.max(1, (rosterBottom() - rosterTop()) / CARD_H);
+        rosterScroll = Math.max(0, Math.min(rosterScroll, Math.max(0, list.size() - cap)));
+        if (list.isEmpty()) {
+            g.text(font, "No workers yet", cx + 12, cy + 48, Ui.DIM, false);
+            g.text(font, "Press + to spawn one", cx + 12, cy + 60, Ui.FAINT, false);
+        }
+        g.enableScissor(cx, rosterTop(), cx + cw, rosterBottom());
+        int y = rosterTop();
+        for (int i = rosterScroll; i < Math.min(list.size(), rosterScroll + cap + 1); i++, y += CARD_H) {
+            NpcInfo n = list.get(i);
+            boolean sel = n.id() == ClientData.selected;
+            int x0 = cx + 6, w = cw - 12, h = CARD_H - 4;
+            boolean hover = Ui.in(mx, my, x0, y, w, h) && my < rosterBottom();
+            Ui.rrect(g, x0, y, w, h, 6, sel ? Ui.alpha(Ui.ACCENT, 0x40) : (hover ? 0xFF1E1E26 : 0xFF18181F));
+            int av = AVATARS[Math.floorMod(n.name().hashCode(), AVATARS.length)];
+            Ui.rrect(g, x0 + 6, y + 7, 22, 22, 6, av);
+            String ini = n.name().isEmpty() ? "?" : n.name().substring(0, 1).toUpperCase();
+            g.text(font, ini, x0 + 17 - font.width(ini) / 2, y + 14, 0xFF0B0B0F, false);
+            int sc = statusColor(n);
+            int tx = x0 + 34;
+            g.text(font, font.plainSubstrByWidth(n.name(), w - 40), tx, y + 6, Ui.TEXT, false);
+            g.fill(tx, y + 20, tx + 4, y + 24, sc);
+            g.text(font, statusOf(n), tx + 8, y + 18, sc, false);
+            {
+                int ex0 = x0 + w - 24, ey0 = y + 11;
+                boolean on = AdminState.followId == n.id();
+                boolean eh = Ui.in(mx, my, ex0 - 2, ey0 - 3, 22, 16) && my < rosterBottom();
+                int ec = on ? Ui.ACCENT : (eh ? Ui.TEXT : Ui.FAINT);
+                if (on || eh) Ui.rrect(g, ex0 - 3, ey0 - 3, 22, 16, 5, on ? Ui.alpha(Ui.ACCENT, 0x30) : 0x20FFFFFF);
+                Ui.rrect(g, ex0, ey0, 16, 10, 5, ec);
+                Ui.rrect(g, ex0 + 1, ey0 + 1, 14, 8, 4, sel ? 0xFF24242E : 0xFF18181F);
+                Ui.rrect(g, ex0 + 5, ey0 + 2, 6, 6, 3, ec);
+                final int nid = n.id();
+                if (my < rosterBottom()) btns.add(new Btn(ex0 - 3, ey0 - 3, 22, 16, () -> {
+                    if (AdminState.followId == nid) AdminState.followId = -1;
+                    else { AdminState.followId = nid; ClientData.selected = nid; editorFocused = false; }
+                }));
+            }
+        }
+        g.disableScissor();
+        if (list.size() > cap) {
+            int th = Math.max(10, (rosterBottom() - rosterTop()) * cap / list.size());
+            int ty = rosterTop() + (rosterBottom() - rosterTop() - th) * rosterScroll / Math.max(1, list.size() - cap);
+            Ui.rrect(g, cx + cw - 5, ty, 2, th, 1, 0xFF3A3A48);
+        }
+    }
+
+    // ================================================================ dock (editor / docs)
+
+    private void drawDock(GuiGraphicsExtractor g, NpcInfo sel) {
+        Ui.card(g, dockX, edY, dockW, edH);
+        Doc doc = currentDoc();
+        boolean ready = sel != null && doc != null;
+        int bh = 18, by = edY + 8, bw = 26;
+        int bx = dockX + dockW - 8 - bw;
+        symButton(g, bx, by, bw, bh, 3, Ui.PURPLE, docsOpen, true, docsOpen ? "Back to code (F1)" : "API docs (F1)", () -> docsOpen = !docsOpen);
+        bx -= bw + 4;
+        symButton(g, bx, by, bw, bh, 2, Ui.ACCENT, false, ready, "Save (Ctrl+S)", this::saveCurrent);
+        bx -= bw + 4;
+        symButton(g, bx, by, bw, bh, 1, Ui.RED, true, sel != null && sel.running(), "Stop (Shift+F5)", () -> sendSelected("stop"));
+        bx -= bw + 4;
+        symButton(g, bx, by, bw, bh, 0, Ui.GREEN, true, ready, "Run (Ctrl+Enter)", this::runSelected);
+        bx += 0;
+        String title = sel == null ? "No worker selected" : (doc == null ? "Loading..." : doc.name + ".py");
+        String shown = bx - dockX - 28 < 36 ? "" : font.plainSubstrByWidth(title, bx - dockX - 28);
+        g.text(font, shown, dockX + 12, edY + 13, doc != null ? Ui.TEXT : Ui.DIM, false);
+        if (doc != null && doc.editor.dirty) Ui.rrect(g, dockX + 12 + font.width(shown) + 5, edY + 14, 5, 5, 2, Ui.AMBER);
+
+        int ex = dockX + 6, ey = edY + 34, ew = dockW - 12, wh = edH - 34 - 24;
+        Ui.well(g, ex, ey, ew, wh);
+        if (docsOpen) {
+            drawDocs(g, ex, ey, ew, wh);
+        } else if (sel == null) {
+            String a = "No worker selected";
+            g.text(font, a, ex + (ew - font.width(a)) / 2, ey + wh / 2 - 12, Ui.DIM, false);
+            String b = ClientData.npcs.isEmpty() ? "Spawn a worker, then write its script here." : "Click a worker in the world or the list.";
+            g.text(font, b, ex + (ew - font.width(b)) / 2, ey + wh / 2 + 2, Ui.FAINT, false);
+        } else if (doc == null) {
+            String a = "Loading script...";
+            g.text(font, a, ex + (ew - font.width(a)) / 2, ey + wh / 2 - 4, Ui.DIM, false);
+        } else {
+            int runLine = sel.running() ? sel.line() : 0;
+            int errLine = !sel.running() ? sel.errLine() : 0;
+            doc.editor.render(g, font, ex + 2, ey + 2, ew - 4, wh - 4, editorFocused, runLine, errLine, sel.err());
+            if (editorFocused) g.outline(ex, ey, ew, wh, Ui.alpha(Ui.ACCENT, 0xA0));
+        }
+        int sy = ey + wh + 8;
+        if (doc != null && !docsOpen && sel != null) {
+            g.text(font, editorFocused ? "Ln " + doc.editor.cursorRow() + ", Col " + doc.editor.cursorCol() : "Click to type", dockX + 12, sy, editorFocused ? Ui.FAINT : Ui.AMBER, false);
+            String diag = doc.editor.diagnostic();
+            String msg;
+            int mc;
+            if (diag != null) { msg = "Line " + doc.editor.diagnosticLine() + ": " + diag; mc = Ui.RED; }
+            else if (!sel.running() && !sel.err().isEmpty()) { msg = "Line " + sel.errLine() + ": " + sel.err(); mc = Ui.RED; }
+            else if (sel.running()) { msg = "Running - line " + sel.line(); mc = Ui.GREEN; }
+            else { msg = "No problems"; mc = Ui.GREEN; }
+            int lx = dockX + 12 + font.width("Ln 000, Col 000") + 8;
+            String sm = font.plainSubstrByWidth(msg, dockX + dockW - 12 - lx - 10);
+            g.fill(lx, sy + 2, lx + 4, sy + 6, mc);
+            g.text(font, sm, lx + 8, sy, mc == Ui.RED ? 0xFFE08888 : Ui.DIM, false);
+        } else if (docsOpen) {
+            g.text(font, "Click an entry to insert it into your script", dockX + 12, sy, Ui.FAINT, false);
+        }
+    }
+
+    private record DocRow(int kind, String text, ApiSpec.Api api, int color) {}
+
+    private List<DocRow> docRows(int width) {
+        List<DocRow> rows = new ArrayList<>();
+        rows.add(new DocRow(0, "NPC API  (click an entry to insert it)", null, Ui.ACCENT));
+        String lastCat = "";
+        for (ApiSpec.Api a : ApiSpec.ALL) {
+            if (!a.category.equals(lastCat)) {
+                lastCat = a.category;
+                rows.add(new DocRow(1, a.category.toUpperCase(), null, Ui.DIM));
+            }
+            rows.add(new DocRow(2, "", a, 0));
+        }
+        rows.add(new DocRow(0, "THE LANGUAGE", null, Ui.ACCENT));
+        String[] tips = {
+                "Looks and feels like Python, but runs on Minecraft.py's own interpreter - no Python install needed.",
+                "Indentation makes blocks: if / elif / else, while, for x in range(n), def name(args), return, try / except, break, continue.",
+                "Values: int, float, str, bool, None, list [..], tuple (..), dict {..}. f-strings: f\"x = {x:.1f}\".",
+                "Failed actions raise NpcError. Catch it:  try: ... except NpcError as e: print(e)",
+                "Scripts run in slices (600 steps per tick), so even `while True:` never freezes the game.",
+                "Only unlocked chunks can be seen or worked in. Targets outside raise NpcError (\"that area is locked\").",
+        };
+        for (String t : tips) rows.add(new DocRow(3, t, null, Ui.TEXT));
+        rows.add(new DocRow(0, "EXAMPLE", null, Ui.ACCENT));
+        String[] code = {
+                "x, y, z = pos()",
+                "for i in range(1, 9):",
+                "    try:",
+                "        mine(x + i, y, z)",
+                "        goto(x + i, y, z)",
+                "    except NpcError as e:",
+                "        print(\"stuck:\", e)",
+                "        break",
+        };
+        for (String c : code) rows.add(new DocRow(4, c, null, 0));
+        return rows;
+    }
+
+    private void drawDocs(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        
+        List<DocRow> rows = docRows(w);
+        int pad = 8, inner = w - pad * 2 - 6;
+        // measure
+        int total = 4;
+        List<Integer> heights = new ArrayList<>();
+        for (DocRow r : rows) {
+            int rh;
+            switch (r.kind()) {
+                case 0 -> rh = 18;
+                case 1 -> rh = 13;
+                case 2 -> rh = 13 + Ui.wrap(font, r.api().doc, inner - 8).size() * 10 + 6;
+                case 3 -> rh = Ui.wrap(font, r.text(), inner).size() * 10 + 4;
+                default -> rh = 10;
+            }
+            heights.add(rh);
+            total += rh;
+        }
+        docsScroll = Math.max(0, Math.min(docsScroll, Math.max(0, total - h + 6)));
+        g.enableScissor(x, y, x + w, y + h);
+        int cy = y + 4 - docsScroll;
+        for (int i = 0; i < rows.size(); i++) {
+            DocRow r = rows.get(i);
+            int rh = heights.get(i);
+            if (cy + rh >= y && cy <= y + h) {
+                switch (r.kind()) {
+                    case 0 -> {
+                        g.text(font, r.text(), x + pad, cy + 7, r.color(), false);
+                        g.fill(x + pad, cy + 16, x + w - pad - 6, cy + 17, Ui.EDGE);
+                    }
+                    case 1 -> g.text(font, r.text(), x + pad, cy + 3, Ui.FAINT, false);
+                    case 2 -> {
+                        ApiSpec.Api a = r.api();
+                        boolean hover = Ui.in(mx, my, x + pad - 3, cy, inner + 6, rh - 2) && my >= y && my < y + h;
+                        if (hover) {
+                            g.fill(x + pad - 3, cy, x + pad + inner + 3, cy + rh - 2, 0x2238BDF8);
+                            g.outline(x + pad - 3, cy, inner + 6, rh - 2, Ui.alpha(Ui.ACCENT, 0x80));
+                        }
+                        int tx = x + pad;
+
+                        g.text(font, a.name, tx, cy + 2, 0xFF4EC9B0, false);
+                        tx += font.width(a.name);
+                        StringBuilder ps = new StringBuilder("(");
+                        for (int k = 0; k < a.params.size(); k++) {
+                            if (k > 0) ps.append(", ");
+                            ps.append(a.params.get(k).name());
+                            if (a.params.get(k).optional()) ps.append("=None");
+                        }
+                        ps.append(")");
+                        g.text(font, ps.toString(), tx, cy + 2, Ui.TEXT, false);
+                        tx += font.width(ps.toString());
+                        g.text(font, " -> " + a.returns, tx, cy + 2, Ui.FAINT, false);
+                        if (a.timed) {
+                            String t = "TAKES TIME";
+                            int tw = font.width(t) + 6;
+                            g.fill(x + w - pad - 6 - tw, cy + 1, x + w - pad - 6, cy + 11, Ui.alpha(Ui.AMBER, 0x28));
+                            g.text(font, t, x + w - pad - 3 - tw, cy + 2, Ui.AMBER, false);
+                        }
+                        List<String> dl = Ui.wrap(font, a.doc, inner - 8);
+                        for (int k = 0; k < dl.size(); k++) g.text(font, dl.get(k), x + pad + 4, cy + 13 + k * 10, Ui.DIM, false);
+                        docHits.add(new DocHit(x + pad - 3, cy, inner + 6, rh - 2, a));
+                    }
+                    case 3 -> {
+                        List<String> wl = Ui.wrap(font, r.text(), inner);
+                        for (int k = 0; k < wl.size(); k++) g.text(font, wl.get(k), x + pad, cy + 2 + k * 10, 0xFFC4CAD8, false);
+                    }
+                    default -> {
+                        g.fill(x + pad - 2, cy, x + w - pad - 4, cy + 10, 0xFF0A0D13);
+                        g.text(font, r.text(), x + pad + 2, cy + 1, 0xFFB8C0D4, false);
+                    }
+                }
+            }
+            cy += rh;
+        }
+        g.disableScissor();
+        if (total > h) {
+            int th = Math.max(14, h * h / total);
+            int ty = y + (h - th) * docsScroll / Math.max(1, total - h);
+            g.fill(x + w - 5, ty, x + w - 1, ty + th, 0xFF3A4560);
+        }
+    }
+
+    // ================================================================ console
+
+    private void drawConsole(GuiGraphicsExtractor g, NpcInfo sel) {
+        Ui.card(g, dockX, conY, dockW, conH);
+        g.text(font, "Console", dockX + 12, conY + 10, Ui.TEXT, false);
+        if (sel != null) Ui.chip(g, font, dockX + 12 + font.width("Console") + 8, conY + 8, sel.name(), statusColor(sel));
+        Deque<String> log = sel == null ? null : ClientData.LOGS.get(sel.id());
+        button(g, dockX + dockW - 52, conY + 6, 44, 16, "Clear", Ui.DIM, false, log != null && !log.isEmpty(), () -> {
+            if (log != null) log.clear();
+            consoleScroll = 0;
+        });
+        int top = conY + 28, bottom = conY + conH - 8;
+        int tx = dockX + 14;
+        int inner = dockW - 30;
+        if (log == null || log.isEmpty()) {
+            String hint = sel == null ? "Select a worker to see its output." : "Output of print() and errors appear here.";
+            g.text(font, hint, tx, top + 2, Ui.FAINT, false);
+            return;
+        }
+        record Row(String text, int color, int line) {}
+        List<Row> rows = new ArrayList<>();
+        List<String> all = new ArrayList<>(log);
+        for (String l : all.subList(Math.max(0, all.size() - 100), all.size())) {
+            int color = Ui.TEXT;
+            if (l.startsWith("!")) color = 0xFFFF8F8F;
+            else if (l.startsWith(">")) color = 0xFF8EA4D8;
+            else if (l.startsWith("[say]")) color = Ui.AMBER;
+            int ref = 0;
+            Matcher m = LINE_REF.matcher(l);
+            if (l.startsWith("!") && m.find()) ref = Integer.parseInt(m.group(1));
+            List<String> wrapped = Ui.wrap(font, l, inner);
+            for (int k = 0; k < wrapped.size(); k++) rows.add(new Row((k > 0 ? "  " : "") + wrapped.get(k), color, k == 0 ? ref : 0));
+        }
+        int cap = Math.max(1, (bottom - top) / 10);
+        consoleScroll = Math.max(0, Math.min(consoleScroll, Math.max(0, rows.size() - cap)));
+        int endIdx = rows.size() - consoleScroll;
+        int startIdx = Math.max(0, endIdx - cap);
+        g.enableScissor(dockX + 6, top, dockX + dockW - 6, bottom);
+        int y = bottom - (endIdx - startIdx) * 10;
+        for (int i = startIdx; i < endIdx; i++, y += 10) {
+            Row r = rows.get(i);
+            boolean hover = r.line() > 0 && Ui.in(mx, my, dockX + 8, y, dockW - 16, 10);
+            if (hover) Ui.rrect(g, dockX + 8, y - 1, dockW - 16, 11, 3, 0x30FF7070);
+            g.text(font, r.text(), tx, y + 1, r.color(), false);
+            consoleHits.add(new ConsoleHit(y, r.line()));
+        }
+        g.disableScissor();
+        if (rows.size() > cap) {
+            int th = Math.max(10, (bottom - top) * cap / rows.size());
+            int ty = top + (bottom - top - th) * (rows.size() - cap - consoleScroll) / Math.max(1, rows.size() - cap);
+            Ui.rrect(g, dockX + dockW - 9, ty, 2, th, 1, 0xFF3A3A48);
+        }
+    }
+
+    // ================================================================ hints & onboarding
+
+    private boolean handsSynced, npcWasSwinging;
+
+    /** Feeds the followed worker's held item and swings into the local player, so vanilla's own first-person hand renderer draws them. */
+    private void syncHands() {
+        var p = minecraft.player;
+        if (p == null) return;
+        if (AdminState.followId >= 0 && minecraft.level != null && minecraft.level.getEntity(AdminState.followId) instanceof net.minecraft.world.entity.LivingEntity npc) {
+            var held = npc.getMainHandItem();
+            if (!net.minecraft.world.item.ItemStack.matches(p.getMainHandItem(), held)) p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, held.copy());
+            boolean sw = npc.isSwinging();
+            if (sw && !p.isSwinging()) p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
+            npcWasSwinging = sw;
+            p.firstPersonHandsAndItems().tick(p);   // vanilla skips this for spectators, which would leave the hand lowered out of view
+            if (minecraft.options.getCameraType() != net.minecraft.client.CameraType.FIRST_PERSON) minecraft.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            handsSynced = true;
+        } else if (handsSynced) {
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            if (AdminState.active) minecraft.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            handsSynced = false;
+            npcWasSwinging = false;
+        }
+    }
+    private void drawFollowBadge(GuiGraphicsExtractor g) {
+        String s = "Esc to return";
+        int pw = font.width(s) + 24, x = width / 2 - pw / 2;
+        Ui.card(g, x, M, pw, 22);
+        Ui.rrect(g, x + 6, M + 6, 22, 10, 3, 0xFF2A2A34);
+        g.text(font, "Esc", x + 10, M + 7, Ui.TEXT, false);
+        g.text(font, "to return", x + 34, M + 7, Ui.DIM, false);
+    }
+
+    private void drawHints(GuiGraphicsExtractor g) {
+        String[][] keys = {{"WASD", "pan"}, {"Q E", "rotate"}, {"Wheel", "zoom"}, {"Esc", "menu"}};
+        int total = 0;
+        for (String[] k : keys) total += font.width(k[0]) + 8 + 4 + font.width(k[1]) + 12;
+        total -= 12;
+        int pw = total + 20;
+        int x = (leftW + dockX - M) / 2 - pw / 2;
+        if (x < leftW) return;
+        int y = hintY;
+        Ui.card(g, x, y, pw, 20);
+        x += 10;
+        for (String[] k : keys) {
+            int kw = font.width(k[0]) + 8;
+            Ui.rrect(g, x, y + 4, kw, 12, 3, 0xFF2A2A34);
+            g.text(font, k[0], x + 4, y + 6, Ui.TEXT, false);
+            x += kw + 4;
+            g.text(font, k[1], x, y + 6, Ui.DIM, false);
+            x += font.width(k[1]) + 12;
+        }
+    }
+
+    private void drawWelcome(GuiGraphicsExtractor g) {
+        int w = Math.min(240, dockX - leftW - M - 16);
+        if (w < 160) return;
+        int x = (leftW + dockX - M) / 2 - w / 2, y = M + 8;
+        String[] steps = {"1   Press + to spawn a worker", "2   Select it and write its script", "3   Press Run and watch it work"};
+        int h = 44 + steps.length * 14 + 32;
+        Ui.card(g, x, y, w, h);
+        g.text(font, "Welcome, admin", x + 14, y + 14, 0xFFFFFFFF, false);
+        g.text(font, "Program workers to build your base.", x + 14, y + 27, Ui.DIM, false);
+        for (int i = 0; i < steps.length; i++) g.text(font, steps[i], x + 14, y + 46 + i * 14, Ui.TEXT, false);
+        button(g, x + 14, y + h - 28, w - 28, 18, "Spawn your first worker", Ui.GREEN, true, true, this::spawn);
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "selectWorld.gameMode.developer": "Developer",
+  "selectWorld.gameMode.developer.info": "Creative world with the Minecraft.py isometric view and Python-scripted NPCs.",
+  "entity.minecraft_py.npc": "NPC Worker",
+  "key.minecraft_py.toggle": "Toggle Admin View",
+  "key.categories.minecraft_py": "Minecraft.py"
+}

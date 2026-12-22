@@ -1,0 +1,156 @@
+package dev.minecraftpy.script;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import dev.minecraftpy.ChunkLock;
+import dev.minecraftpy.entity.NpcEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/** Maps script requests ("op" + args) onto NPC behaviour. */
+public final class NpcApi {
+    private NpcApi() {}
+
+    public static final class ApiException extends RuntimeException {
+        public ApiException(String m) {
+            super(m);
+        }
+    }
+
+    // ---- argument helpers
+    private static int i(JsonObject a, String k) {
+        JsonElement e = a.get(k);
+        if (e == null || e.isJsonNull()) throw new ApiException("missing argument '" + k + "'");
+        return (int) Math.floor(e.getAsDouble());
+    }
+
+    private static String s(JsonObject a, String k) {
+        JsonElement e = a.get(k);
+        if (e == null || e.isJsonNull()) throw new ApiException("missing argument '" + k + "'");
+        return e.getAsString();
+    }
+
+    private static BlockPos pos(JsonObject a) {
+        return new BlockPos(i(a, "x"), i(a, "y"), i(a, "z"));
+    }
+
+    private static Item item(String id) {
+        Identifier ident = Identifier.tryParse(id.contains(":") ? id : "minecraft:" + id);
+        Item it = ident == null ? Items.AIR : BuiltInRegistries.ITEM.getValue(ident);
+        if (it == Items.AIR) throw new ApiException("unknown item '" + id + "'");
+        return it;
+    }
+
+    private static boolean has(JsonObject a, String k) {
+        return a.has(k) && !a.get(k).isJsonNull();
+    }
+
+    /** Returns a timed action for this op, or null if the op is instant. */
+    public static NpcAction action(String op, JsonObject a) {
+        return switch (op) {
+            case "goto" -> new Actions.Move(i(a, "x"), i(a, "y"), i(a, "z"));
+            case "move" -> new Actions.MoveDir(a.get("direction").getAsString(), a.has("steps") ? a.get("steps").getAsInt() : 1);
+            case "mine" -> new Actions.Mine(pos(a));
+            case "place" -> new Actions.Place(pos(a), item(s(a, "item")));
+            case "deposit" -> new Actions.Transfer(true, pos(a),
+                    has(a, "item") ? item(s(a, "item")) : null, has(a, "count") ? i(a, "count") : 0);
+            case "withdraw" -> new Actions.Transfer(false, pos(a),
+                    item(s(a, "item")), has(a, "count") ? i(a, "count") : 0);
+            case "wait" -> new Actions.Wait(i(a, "ticks"));
+            case "craft" -> new Crafting.Craft(item(s(a, "item")), has(a, "times") ? i(a, "times") : 1);
+            default -> null;
+        };
+    }
+
+    public static JsonElement instant(NpcEntity npc, String op, JsonObject a) {
+        ServerLevel world = (ServerLevel) npc.level();
+        switch (op) {
+            case "pos":
+                return Actions.posJson(npc);
+            case "health":
+                return new JsonPrimitive(npc.getHealth());
+            case "inventory": {
+                JsonObject o = new JsonObject();
+                for (Map.Entry<String, Integer> e : npc.inventoryCounts().entrySet()) o.addProperty(e.getKey(), e.getValue());
+                return o;
+            }
+            case "count": {
+                String id = s(a, "item");
+                return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));
+            }
+            case "get_cost":
+                return Crafting.getCost(npc, item(s(a, "item")));
+            case "say":
+                npc.setSay(s(a, "msg"));
+                    dev.minecraftpy.net.AdminHandler.log(npc, "[say] " + s(a, "msg"));
+                return JsonNull.INSTANCE;
+            case "block_at": {
+                BlockPos p = pos(a);
+                if (!ChunkLock.isUnlocked(p)) throw new ApiException("that area is locked");
+                if (!world.hasChunk(p.getX() >> 4, p.getZ() >> 4)) throw new ApiException("that area is not loaded");
+                return new JsonPrimitive(Actions.blockId(world.getBlockState(p)));
+            }
+            case "surface_y": {
+                int x = i(a, "x"), z = i(a, "z");
+                if (!ChunkLock.isUnlocked(x >> 4, z >> 4)) throw new ApiException("that area is locked");
+                if (!world.hasChunk(x >> 4, z >> 4)) throw new ApiException("that area is not loaded");
+                return new JsonPrimitive(world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z));
+            }
+            case "find":
+                return find(npc, world, s(a, "block"),
+                        Math.max(1, Math.min(24, has(a, "radius") ? i(a, "radius") : 16)),
+                        Math.max(1, Math.min(256, has(a, "limit") ? i(a, "limit") : 32)));
+            default:
+                throw new ApiException("unknown command '" + op + "'");
+        }
+    }
+
+    private static JsonArray find(NpcEntity npc, ServerLevel world, String query, int radius, int limit) {
+        boolean pattern = query.contains("*");
+        String needle = pattern ? query.replace("*", "") : (query.contains(":") ? query : "minecraft:" + query);
+        BlockPos origin = npc.blockPosition();
+        List<BlockPos> hits = new ArrayList<>();
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int x = origin.getX() + dx, z = origin.getZ() + dz;
+                if (!world.hasChunk(x >> 4, z >> 4) || !ChunkLock.isUnlocked(x >> 4, z >> 4)) continue;
+                for (int dy = -radius; dy <= radius; dy++) {
+                    int y = origin.getY() + dy;
+                    if (y < world.getMinY() || y >= world.getMinY() + world.getHeight()) continue;
+                    m.set(x, y, z);
+                    BlockState st = world.getBlockState(m);
+                    if (st.isAir()) continue;
+                    String id = BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString();
+                    if (pattern ? id.contains(needle) : id.equals(needle)) hits.add(m.immutable());
+                }
+            }
+        }
+        hits.sort(Comparator.comparingDouble(p -> p.distSqr(origin)));
+        JsonArray out = new JsonArray();
+        for (int k = 0; k < Math.min(limit, hits.size()); k++) {
+            BlockPos p = hits.get(k);
+            JsonArray t = new JsonArray();
+            t.add(p.getX());
+            t.add(p.getY());
+            t.add(p.getZ());
+            out.add(t);
+        }
+        return out;
+    }
+}

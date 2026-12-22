@@ -1,0 +1,89 @@
+package dev.minecraftpy.script;
+
+import dev.minecraftpy.MinecraftPyMod;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/** Scripts live in <game dir>/config/minecraft_py/scripts/*.py (Minecraft.py's own Python-like language) so they can also be edited externally. */
+public final class ScriptStore {
+    private static final Pattern VALID = Pattern.compile("[A-Za-z0-9_-]{1,40}");
+    private static final String[] SAMPLES = {"hello", "miner", "lumberjack"};
+
+    private ScriptStore() {}
+
+    public static Path root() {
+        return FabricLoader.getInstance().getConfigDir().resolve("minecraft_py");
+    }
+
+    public static Path dir() {
+        return root().resolve("scripts");
+    }
+
+    public static boolean validName(String name) {
+        return name != null && VALID.matcher(name).matches();
+    }
+
+    public static Path file(String name) {
+        return dir().resolve(name + ".py");
+    }
+
+    public static void init() {
+        try {
+            Files.createDirectories(dir());
+            for (String s : SAMPLES) copyResource("/minecraft_py/samples/" + s + ".py", file(s), false);
+        } catch (IOException e) {
+            MinecraftPyMod.LOG.error("Could not set up script folder", e);
+        }
+    }
+
+    private static void copyResource(String res, Path target, boolean overwrite) throws IOException {
+        if (!overwrite && Files.exists(target)) return;
+        try (InputStream in = ScriptStore.class.getResourceAsStream(res)) {
+            if (in == null) throw new IOException("missing resource " + res);
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    public static List<String> list() {
+        List<String> names = new ArrayList<>();
+        try (Stream<Path> s = Files.list(dir())) {
+            s.map(p -> p.getFileName().toString())
+                    .filter(n -> n.endsWith(".py"))
+                    .map(n -> n.substring(0, n.length() - 3))
+                    .filter(ScriptStore::validName)
+                    .sorted()
+                    .forEach(names::add);
+        } catch (IOException ignored) {
+        }
+        return names;
+    }
+
+    public static boolean exists(String name) {
+        return validName(name) && Files.exists(file(name));
+    }
+
+    public static String read(String name) {
+        if (exists(name)) {
+            try {
+                return Files.readString(file(name), StandardCharsets.UTF_8);
+            } catch (IOException ignored) {
+            }
+        }
+        return "# New script. Press Ctrl+Enter to run it. Press F1 to see everything a worker can do.\nx, y, z = pos()\nsay(\"Hello from \" + str((x, y, z)))\n";
+    }
+
+    public static void write(String name, String source) throws IOException {
+        Files.createDirectories(dir());
+        Files.writeString(file(name), source, StandardCharsets.UTF_8);
+    }
+}

@@ -1,11 +1,11 @@
-# PyAdmin - Minecraft as a programming game
+# Minecraft.py - Minecraft as a programming game
 
 You are the **server admin**. You never control a character: you look at the world from an isometric camera and
 **program NPC workers** (miners, lumberjacks, ...) with a Python-like language, in the spirit of *The Farmer Was Replaced*.
 
 * Minecraft **26.4.1**, Fabric Loader >= 0.20.1, Fabric API 0.170.0+26.4.1, Java 25
-* **No Python needed.** Scripts are written in PyAdmin's own Python-*like* language, implemented in Java inside the mod
-  (`dev.pyadmin.lang`). It looks and feels like Python (indentation, `def`, `for`, `try/except`, f-strings, lists, dicts...)
+* **No Python needed.** Scripts are written in Minecraft.py's own Python-*like* language, implemented in Java inside the mod
+  (`dev.minecraftpy.lang`). It looks and feels like Python (indentation, `def`, `for`, `try/except`, f-strings, lists, dicts...)
   but is not Python.
 
 ## Developer game mode
@@ -15,7 +15,7 @@ On the *Create New World* screen, **Game Mode** has a fourth option: **Developer
 * starts straight in the admin view (no key press),
 * shows the coding UI at once: worker roster (left), code editor + console + API docs (right), the world in between,
 * has **only one unlocked chunk** (the one you spawn in). Only unlocked chunks are sent to your client - so only they are
-  rendered - and workers can only move, mine, place and look inside them. (`pyadmin_chunks.json` in the world folder stores
+  rendered - and workers can only move, mine, place and look inside them. (`minecraft_py_chunks.json` in the world folder stores
   the unlocked set; `ChunkLock.unlock(cx, cz)` is the hook the future **unlock tree** will call.)
 
 Outside Developer worlds the mod still works: press **K** to toggle the admin view.
@@ -84,7 +84,7 @@ the knob a future upgrade can raise). Every NPC action runs on the server thread
 | `npc.say(msg)` / `npc.wait(seconds=1)` | `None` |
 
 The API calls are also available without the `npc.` prefix, and position arguments can be passed as one tuple
-(`goto(pos)`). Scripts are plain files in `config/pyadmin/scripts/*.py`, so any external editor works too.
+(`goto(pos)`). Scripts are plain files in `config/minecraft_py/scripts/*.py`, so any external editor works too.
 
 ## Building
 
@@ -93,13 +93,13 @@ The API calls are also available without the `npc.` prefix, and position argumen
 .\gradlew.bat runClient    # dev client
 ```
 
-Developer aids (JVM properties): `-Dpyadmin.audit=true` forces every mixin to be applied and logs `PYADMIN-AUDIT-OK`;
-`-Dpyadmin.selftest=true` creates a Developer world, spawns a worker, runs a test script, saves screenshots and quits.
+Developer aids (JVM properties): `-Dminecraft_py.audit=true` forces every mixin to be applied and logs `MINECRAFT_PY-AUDIT-OK`;
+`-Dminecraft_py.selftest=true` creates a Developer world, spawns a worker, runs a test script, saves screenshots and quits.
 
 ## Layout
 
-* `dev.pyadmin.lang` - lexer, parser, AST, interpreter (no Minecraft dependency)
-* `dev.pyadmin.script` - `ApiSpec` (single source of truth for the API), `ScriptSession` (runs a script on its own thread
+* `dev.minecraftpy.lang` - lexer, parser, AST, interpreter (no Minecraft dependency)
+* `dev.minecraftpy.script` - `ApiSpec` (single source of truth for the API), `ScriptSession` (runs a script on its own thread
   with strict hand-off to the server thread), NPC actions
-* `dev.pyadmin.ChunkLock` + `mixin/PlayerChunkSenderMixin` - chunk locking
-* `dev.pyadmin.client` / `client.ui` - admin screen, code editor
+* `dev.minecraftpy.ChunkLock` + `mixin/PlayerChunkSenderMixin` - chunk locking
+* `dev.minecraftpy.client` / `client.ui` - admin screen, code editor

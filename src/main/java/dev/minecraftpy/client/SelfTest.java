@@ -1,0 +1,240 @@
+package dev.minecraftpy.client;
+
+import com.google.gson.JsonObject;
+import dev.minecraftpy.DevWorld;
+import dev.minecraftpy.MinecraftPyMod;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Developer aid, only active with -Dminecraft_py.selftest=true: creates a Developer world, spawns a worker, runs a test
+ * script through the real network path, takes screenshots (run/screenshots) and quits.
+ */
+final class SelfTest {
+    private static final String SCRIPT = String.join("\n",
+            "x, y, z = pos()",
+            "print('start', x, y, z)",
+            "print('surface_y', surface_y(x, z))",
+            "print('below', block_at(x, y - 1, z))",
+            "found = find('*grass_block', radius=5, limit=5)",
+            "print('found', len(found), 'blocks')",
+            "try:",
+            "    block_at(x + 40, y, z)",
+            "except NpcError as e:",
+            "    print('locked ok:', e)",
+            "try:",
+            "    goto(x + 40, y, z)",
+            "except NpcError as e:",
+            "    print('move locked ok:', e)",
+            "for d in [East]:",
+            "    try:",
+            "        print('move', d, move(d))",
+            "    except NpcError as e:",
+            "        print('move failed', d, e)",
+            "print('cost', get_cost('crafting_table'), get_cost('wooden_pickaxe'))",
+            "print('planks', craft('oak_planks'))",
+            "print('table', craft('crafting_table'))",
+            "try:",
+            "    craft('wooden_pickaxe')",
+            "except NpcError as e:",
+            "    print('pick err', e)",
+            "print('inv', inventory())",
+            "got = mine(x, y - 1, z)",
+            "print('mined', got)",
+            "print('inventory', inventory())",
+            "print('moved to', pos())",
+            "total = 0",
+            "for i in range(5000):",
+            "    total += i",
+            "print('sum', total, f'{total / 7:.2f}')",
+            "say('selftest done')",
+            "n = 0",
+            "while True:",
+            "    n += 1",
+            "    wait(0.5)",
+            "    if n >= 40:",
+            "        break",
+            "");
+
+    private static int tick, phase, mark;
+
+    private SelfTest() {}
+
+    static void install() {
+        ClientTickEvents.END_CLIENT_TICK.register(SelfTest::onTick);
+    }
+
+    private static void log(String m) { MinecraftPyMod.LOG.info("SELFTEST {}", m); }
+
+    private static void onTick(Minecraft mc) {
+        tick++;
+        if (tick % 200 == 0 && phase > 0) {
+            log("state: phase=" + phase + " level=" + (mc.level != null) + " screen=" + (mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName())
+                    + " active=" + AdminState.active + " dev=" + AdminState.developer + " chunks=" + ClientData.chunks + " npcs=" + ClientData.npcs.size());
+        }
+        try {
+            step(mc);
+        } catch (Throwable t) {
+            MinecraftPyMod.LOG.error("SELFTEST crashed", t);
+            mc.stop();
+        }
+    }
+
+    private static void step(Minecraft mc) {
+        switch (phase) {
+            case 0 -> {
+                if (tick % 100 == 0) log("waiting: screen=" + (mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName()) + " overlay=" + (mc.gui.overlay() != null));
+                if (mc.level == null && mc.gui.screen() != null && mc.gui.overlay() == null && tick > 80) {
+                    log("creating developer world");
+                    DevWorld.pendingNew = true;
+                    LevelSettings ls = new LevelSettings("minecraft_py-selftest-" + (System.currentTimeMillis() / 1000), GameType.CREATIVE,
+                            new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
+                    mc.createWorldOpenFlows().createFreshLevel(ls.levelName(), ls, WorldOptions.defaultWithRandomSeed(),
+                            WorldPresets::createNormalWorldDimensions, new TitleScreen());
+                    phase = 1;
+                    mark = tick;
+                }
+            }
+            case 1 -> {
+                if (mc.level != null && mc.player != null && AdminState.active && !ClientData.chunks.isEmpty() && tick - mark > 100) {
+                    log("in world: developer=" + AdminState.developer + " chunks=" + ClientData.chunks + " centered=" + AdminState.centered
+                            + " focus=" + (int) AdminState.fx + "," + (int) AdminState.fy + "," + (int) AdminState.fz);
+                    log("client chunks loaded=" + mc.level.getChunkSource().getLoadedChunksCount()
+                            + " blockUnderPlayer=" + mc.level.getBlockState(mc.player.blockPosition().below()));
+                    {
+                        int bx = mc.player.blockPosition().getX() >> 4 << 4, bz = mc.player.blockPosition().getZ() >> 4 << 4;
+                        int[] cnt = new int[2];
+                        for (int dx = 0; dx < 16; dx++) for (int dz = 0; dz < 16; dz++) for (int yy = 40; yy < 100; yy++) {
+                            if (!mc.level.getBlockState(new net.minecraft.core.BlockPos(bx + dx, yy, bz + dz)).isAir()) cnt[0]++;
+                            if (!mc.level.getBlockState(new net.minecraft.core.BlockPos(bx + 16 + dx, yy, bz + dz)).isAir()) cnt[1]++;
+                        }
+                        log("nonair own=" + cnt[0] + " neighbour=" + cnt[1] + " lockActive=" + ClientData.lockActive + " fy=" + AdminState.fy
+                                + " cut=" + AdminState.cut);
+                    }
+                    Screenshot.grab(mc, false);
+                    JsonObject o = new JsonObject();
+                    o.addProperty("t", "spawn");
+                    o.addProperty("x", Math.floor(AdminState.fx) + 0.5);
+                    o.addProperty("y", AdminState.fy);
+                    o.addProperty("z", Math.floor(AdminState.fz) + 0.5);
+                    AdminState.send(o);
+                    phase = 2;
+                    mark = tick;
+                }
+            }
+            case 2 -> {
+                if (!ClientData.npcs.isEmpty()) {
+                    log("npc spawned: " + ClientData.npcs.get(0));
+                    phase = 3;
+                    mark = tick;
+                } else if (tick - mark > 400) fail(mc, "no npc appeared");
+            }
+            case 3 -> {
+                ClientData.Doc d = ClientData.selected < 0 ? null : ClientData.DOCS.get(ClientData.selected);
+                if (d != null) {
+                    log("auto-selected=" + ClientData.selected);
+                    net.minecraft.client.gui.screens.Screen sc = mc.gui.screen();
+                    if (sc != null) {
+                        int w = mc.getWindow().getGuiScaledWidth();
+                        String before = d.editor.text();
+                        long h = mc.getWindow().handle();
+                        double gs = mc.getWindow().getGuiScale();
+                        mc.mouseHandler.onMove(h, w * 0.8 * gs, 120 * gs, 0, 0);
+                        mc.mouseHandler.onButton(h, new net.minecraft.client.input.MouseButtonInfo(0, 0), 1);
+                        mc.mouseHandler.onButton(h, new net.minecraft.client.input.MouseButtonInfo(0, 0), 0);
+                        mc.keyboardHandler.keyPress(h, 1, new net.minecraft.client.input.KeyEvent(90, 44, 0, false));
+                        mc.keyboardHandler.charTyped(h, new net.minecraft.client.input.CharacterEvent('Z'));
+                        mc.keyboardHandler.keyPress(h, 0, new net.minecraft.client.input.KeyEvent(90, 44, 0, false));
+                        for (char ch : "hello".toCharArray()) mc.keyboardHandler.charTyped(h, new net.minecraft.client.input.CharacterEvent(ch));
+                        try { var fld = mc.textInputManager().getClass().getDeclaredField("textInputEnabled"); fld.setAccessible(true); log("textInputEnabled=" + fld.get(mc.textInputManager())); } catch (Throwable t) { log("reflect fail " + t); }
+                        net.minecraft.client.Screenshot.grab(mc, false);
+                        log("typing works=" + !before.equals(d.editor.text()) + " screen=" + sc.getClass().getSimpleName());
+                    }
+                    d.editor.setText(SCRIPT);
+                    var srv = mc.getSingleplayerServer();
+                    if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); } });
+                    JsonObject save = new JsonObject();
+                    save.addProperty("t", "save");
+                    save.addProperty("name", d.name);
+                    save.addProperty("src", SCRIPT);
+                    AdminState.send(save);
+                    JsonObject run = new JsonObject();
+                    run.addProperty("t", "run");
+                    run.addProperty("id", ClientData.selected);
+                    run.addProperty("name", d.name);
+                    AdminState.send(run);
+                    phase = 4;
+                    mark = tick;
+                    log("script sent");
+                } else if (tick - mark > 400) fail(mc, "script never loaded");
+            }
+            case 4 -> {
+                if (tick - mark == 20) { try { var fld = mc.textInputManager().getClass().getDeclaredField("textInputEnabled"); fld.setAccessible(true); log("later textInputEnabled=" + fld.get(mc.textInputManager())); } catch (Throwable t) { log("reflect fail " + t); } }
+                if (tick - mark == 60) {
+                    JsonObject sv = new JsonObject();
+                    sv.addProperty("t", "save"); sv.addProperty("name", ClientData.DOCS.get(ClientData.selected).name);
+                    sv.addProperty("src", "say('Hello! This is a speech bubble test.')\nwait(8)\n");
+                    AdminState.send(sv);
+                    JsonObject rn = new JsonObject();
+                    rn.addProperty("t", "run"); rn.addProperty("id", ClientData.selected); rn.addProperty("name", ClientData.DOCS.get(ClientData.selected).name);
+                    AdminState.send(rn);
+                }
+                if (tick - mark == 80) Screenshot.grab(mc, false);
+                if (tick - mark == 100) AdminState.targetYaw += 90f;
+                if (tick - mark == 108) Screenshot.grab(mc, false);
+                if (tick - mark == 150) { AdminState.followId = ClientData.selected; var s2 = mc.getSingleplayerServer(); if (s2 != null) s2.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY); }); }
+                if (tick - mark == 158) Screenshot.grab(mc, false);
+                if (tick - mark == 160) { long hh = mc.getWindow().handle(); mc.keyboardHandler.keyPress(hh, 1, new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 41, 0, false)); mc.keyboardHandler.keyPress(hh, 0, new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 41, 0, false)); }
+                if (tick - mark == 165) log("after esc follow=" + AdminState.followId + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName()));
+                if (tick - mark == 170) { log("follow view"); Screenshot.grab(mc, false); AdminState.followId = -1; }
+                if (tick - mark == 180) AdminState.zoom = 3.5f;
+                if (tick - mark == 215) Screenshot.grab(mc, false);
+                if (tick - mark == 225) {
+                    int gw = mc.getWindow().getGuiScaledWidth();
+                    int cardL = Math.max(130, Math.min(170, (int) (gw * 0.16)));
+                    log("click result=" + mc.gui.screen().mouseClicked(new net.minecraft.client.input.MouseButtonEvent(8 + cardL - 17, 25, new net.minecraft.client.input.MouseButtonInfo(1, 0)), false) + " at " + (8 + cardL - 17) + ",25 gw=" + gw);
+                }
+                if (tick - mark == 240) { try { var fl = mc.gui.screen().getClass().getDeclaredField("rosterOpen"); fl.setAccessible(true); log("rosterOpen=" + fl.get(mc.gui.screen()) + " screen=" + mc.gui.screen().getClass().getSimpleName()); } catch (Throwable t) { log("refl " + t); } }
+                if (tick - mark == 245) Screenshot.grab(mc, false);
+                if (tick - mark == 270) {
+                    dumpConsole();
+                    Screenshot.grab(mc, false);
+                    phase = 5;
+                    mark = tick;
+                }
+            }
+            case 5 -> {
+                if (tick - mark > 40) {
+                    dumpConsole();
+                    log("DONE");
+                    mc.stop();
+                    phase = 6;
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private static void dumpConsole() {
+        List<String> lines = new ArrayList<>(ClientData.log(ClientData.selected));
+        for (String l : lines) log("console| " + l);
+        log("npc state: " + ClientData.selectedInfo());
+    }
+
+    private static void fail(Minecraft mc, String why) {
+        log("FAILED: " + why);
+        mc.stop();
+        phase = 6;
+    }
+}

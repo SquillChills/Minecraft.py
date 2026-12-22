@@ -1,7 +1,0 @@
-{
-  "selectWorld.gameMode.developer": "Developer",
-  "selectWorld.gameMode.developer.info": "Creative world with the PyAdmin isometric view and Python-scripted NPCs.",
-  "entity.pyadmin.npc": "NPC Worker",
-  "key.pyadmin.toggle": "Toggle Admin View",
-  "key.categories.pyadmin": "PyAdmin"
-}

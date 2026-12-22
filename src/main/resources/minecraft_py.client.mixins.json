@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.minecraftpy.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CameraMixin",
+    "CreateWorldScreenMixin",
+    "GameTabMixin",
+    "SelectedGameModeMixin",
+    "ProjectionMixin",
+    "EntityRenderDispatcherMixin",
+    "SectionHideMixin",
+    "ClientChunkCacheMixin",
+    "ClientLevelMixin",
+    "LightEngineMixin",
+    "GuiMixin",
+    "GameRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -9,4 +9,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'pyadmin'
+rootProject.name = 'minecraft_py'
