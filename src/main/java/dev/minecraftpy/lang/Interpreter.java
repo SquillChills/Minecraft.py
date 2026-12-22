@@ -16,6 +16,8 @@ public final class Interpreter {
         /** Called when the op budget for this tick is used up. Blocks until the next slot; throws Stopped to abort. */
         void yieldTick();
         default void line(int l) { }
+        /** Source of a user module for "import name" (reference scripts), or null if there is none. */
+        default String loadModule(String name) { return null; }
     }
 
     public static final class Stopped extends RuntimeException {
@@ -1398,5 +1400,26 @@ public final class Interpreter {
         }));
     }
 
-    private Module module(String name) { return modules.get(name); }
+    private Module module(String name) {
+        Module m = modules.get(name);
+        if (m != null) return m;
+        String src = host.loadModule(name);
+        if (src == null) return null;
+        List<Stmt> prog;
+        try {
+            prog = Parser.parse(src);
+        } catch (PyError e) {
+            throw err("ImportError", "error in module '" + name + "': " + e.type + ": " + e.getMessage() + " (line " + e.line + ")");
+        }
+        m = new Module(name);
+        modules.put(name, m); // registered first so circular imports do not recurse forever
+        Scope ms = new Scope(root);
+        try {
+            execBlock(prog, ms);
+        } catch (ReturnEx | Flow f) {
+            throw err("SyntaxError", "'return'/'break' outside function or loop");
+        }
+        m.attrs.putAll(ms.vars);
+        return m;
+    }
 }

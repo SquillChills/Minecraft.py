@@ -259,6 +259,9 @@ public final class ScriptSession implements Interpreter.Host {
     public boolean hasApi(String name) { return ApiSpec.has(name); }
 
     @Override
+    public String loadModule(String name) { return ScriptStore.importSource(name); }
+
+    @Override
     public Object callApi(String name, List<Object> args, Map<String, Object> kw, int callLine) {
         // (see stopOnError: when off, failed actions are reported in the console and return None instead of raising)
         ApiSpec.Api api = ApiSpec.get(name);

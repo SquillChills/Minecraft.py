@@ -62,7 +62,7 @@ public class AdminScreen extends Screen {
     private boolean consoleOpen = true;
     private boolean filesOpen = true;
     private float filesAnim = 1f, conAnim = 1f, leftAnim = 1f, dockAnim = 1f;
-    private boolean workersOpen = true;
+    private boolean workersOpen = true, examplesOpen = true;
     private boolean leftVis() { return leftAnim >= 0.5f; }
     private boolean dockVis() { return dockAnim >= 0.5f; }
     private long animNanos = System.nanoTime();
@@ -170,6 +170,7 @@ public class AdminScreen extends Screen {
         NpcInfo n = ClientData.selectedInfo();
         Doc d = currentDoc();
         if (n == null || d == null) return;
+        if (!d.name.startsWith("workers/")) return; // reference scripts cannot be run
         saveCurrent();
         JsonObject o = new JsonObject();
         o.addProperty("t", "run");
@@ -579,12 +580,14 @@ public class AdminScreen extends Screen {
         int top = cy + 46, rh = 16;
         List<String> list = new ArrayList<>();
         String q = fileFilter.toLowerCase();
-        boolean wHead = false;
-        for (String s : ClientData.scripts) if (s.startsWith("workers/") && (q.isEmpty() || s.toLowerCase().contains(q))) {
-            if (!wHead) { list.add("workers/"); wHead = true; }
-            if (workersOpen || !q.isEmpty()) list.add(s);
+        for (String folder : new String[]{"workers/", "examples/"}) {
+            boolean head = false;
+            for (String s : ClientData.scripts) if (s.startsWith(folder) && (q.isEmpty() || s.toLowerCase().contains(q))) {
+                if (!head) { list.add(folder); head = true; }
+                if ((folder.equals("workers/") ? workersOpen : examplesOpen) || !q.isEmpty()) list.add(s);
+            }
         }
-        for (String s : ClientData.scripts) if (!s.startsWith("workers/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
+        for (String s : ClientData.scripts) if (!s.contains("/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
         int cap = Math.max(1, (bottom - top) / rh);
         filesScroll = Math.max(0, Math.min(filesScroll, Math.max(0, list.size() - cap)));
         if (list.isEmpty()) g.text(font, ClientData.scripts.isEmpty() ? "No scripts yet" : "No matches", cx + 12, top + 2, Ui.DIM, false);
@@ -592,23 +595,25 @@ public class AdminScreen extends Screen {
         int y = top;
         for (int i = filesScroll; i < Math.min(list.size(), filesScroll + cap); i++, y += rh) {
             String name = list.get(i);
-            if (name.equals("workers/")) {
+            if (name.equals("workers/") || name.equals("examples/")) {
+                boolean isW = name.equals("workers/");
+                boolean fo = isW ? workersOpen : examplesOpen;
                 boolean hh2 = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
                 if (hh2) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
-                g.text(font, (workersOpen ? "v " : "> ") + "workers", cx + 10, y + 4, hh2 ? Ui.TEXT : Ui.DIM, false);
-                if (hh2 && tip == null) tip = workersOpen ? "Collapse folder" : "Expand folder";
-                if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> workersOpen = !workersOpen));
+                g.text(font, (fo ? "v " : "> ") + name.substring(0, name.length() - 1), cx + 10, y + 4, hh2 ? Ui.TEXT : Ui.DIM, false);
+                if (hh2 && tip == null) tip = fo ? "Collapse folder" : "Expand folder";
+                if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> { if (isW) workersOpen = !workersOpen; else examplesOpen = !examplesOpen; }));
                 continue;
             }
-            boolean wf = name.startsWith("workers/");
-            String label = wf ? name.substring(8) : name;
+            boolean wf = name.contains("/");
+            String label = wf ? name.substring(name.indexOf('/') + 1) : name;
             boolean active = cur != null && cur.name.equals(name);
             boolean hover = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
             if (active) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, Ui.alpha(Ui.ACCENT, 0x40));
             else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
             g.text(font, font.plainSubstrByWidth(label + ".py", cw - 40 - (wf ? 8 : 0)), cx + 12 + (wf ? 8 : 0), y + 4, active ? Ui.TEXT : Ui.DIM, false);
             boolean armedDel = name.equals(fileArm) && System.currentTimeMillis() - fileArmAt < 2500;
-            if (hover && tip == null) tip = wf ? "Worker script (deleted with its worker)" : "Open in the selected worker's editor";
+            if (hover && tip == null) tip = name.startsWith("workers/") ? "Worker script (deleted with its worker)" : (wf ? "Example: read-only reference, import it from a worker script" : "Reference script: open it, or import it from a worker script");
             if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
             if (!wf && (hover || armedDel) && y + rh <= bottom) {
                 int rx = cx + cw - 20, ry = y + 2;
@@ -1107,45 +1112,55 @@ public class AdminScreen extends Screen {
             String ini = n.name().isEmpty() ? "?" : n.name().substring(0, 1).toUpperCase();
             g.text(font, ini, x0 + 17 - font.width(ini) / 2, y + 14, 0xFF0B0B0F, false);
             int sc = statusColor(n);
-            {
-                int rx = x0 + w - 15, ry = y + 24;
-                boolean armed = removeArm == n.id() && System.currentTimeMillis() - removeArmAt < 2500;
-                boolean rh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < rosterBottom();
-                Ui.rrect(g, rx, ry, 11, 11, 3, armed ? Ui.RED : (rh ? 0xFF3A2A2E : 0xFF202028));
-                String xs = armed ? "!" : "x";
-                g.text(font, xs, rx + 6 - font.width(xs) / 2, ry + 2, armed ? 0xFF0C0C10 : (rh ? Ui.RED : Ui.FAINT), false);
-                if (rh) tip = armed ? "Click again to remove" : "Remove worker";
-                final int nid2 = n.id();
-                if (my < rosterBottom()) btns.add(new Btn(rx - 1, ry - 1, 13, 13, () -> {
-                    long now = System.currentTimeMillis();
-                    if (removeArm == nid2 && now - removeArmAt < 2500) {
-                        JsonObject ro = new JsonObject();
-                        ro.addProperty("t", "remove");
-                        ro.addProperty("id", nid2);
-                        AdminState.send(ro);
-                        removeArm = -1;
-                        if (AdminState.followId == nid2) AdminState.followId = -1;
-                    } else {
-                        removeArm = nid2;
-                        removeArmAt = now;
-                    }
-                }));
-            }
+            final int nid = n.id();
+            boolean armed = removeArm == nid && System.currentTimeMillis() - removeArmAt < 2500;
+            boolean on = AdminState.followId == nid;
+            boolean showBtns = sel || hover || on || armed;
+            // action buttons: [view] [remove], vertically centred, shown on hover / selection
+            int bhh = 18, by2 = y + (h - bhh) / 2;
+            int rmx = x0 + w - 6 - 18, vwx = rmx - 4 - 24;
             int tx = x0 + 34;
-            g.text(font, font.plainSubstrByWidth(n.name(), w - 40), tx, y + 6, Ui.TEXT, false);
+            int nameW = (showBtns ? vwx - 4 : x0 + w - 6) - tx;
+            g.text(font, font.plainSubstrByWidth(n.name(), nameW), tx, y + 6, Ui.TEXT, false);
             g.fill(tx, y + 20, tx + 4, y + 24, sc);
-            g.text(font, statusOf(n), tx + 8, y + 18, sc, false);
-            {
-                int ex0 = x0 + w - 24, ey0 = y + 11;
-                boolean on = AdminState.followId == n.id();
-                boolean eh = Ui.in(mx, my, ex0 - 2, ey0 - 3, 22, 16) && my < rosterBottom();
-                int ec = on ? Ui.ACCENT : (eh ? Ui.TEXT : Ui.FAINT);
-                if (on || eh) Ui.rrect(g, ex0 - 3, ey0 - 3, 22, 16, 5, on ? Ui.alpha(Ui.ACCENT, 0x30) : 0x20FFFFFF);
-                drawEye(g, ex0 - 1, ey0, ec, sel ? 0xFF24242E : 0xFF18181F);
-                final int nid = n.id();
-                if (my < rosterBottom()) btns.add(new Btn(ex0 - 3, ey0 - 3, 22, 16, () -> {
+            g.text(font, font.plainSubstrByWidth(statusOf(n), nameW - 8), tx + 8, y + 18, sc, false);
+            if (showBtns && my < rosterBottom()) {
+                int cardBg = sel ? 0xFF24242E : (hover ? 0xFF1E1E26 : 0xFF18181F);
+                // view-through-the-worker's-eyes button
+                boolean vh = Ui.in(mx, my, vwx, by2, 24, bhh);
+                Ui.rrect(g, vwx, by2, 24, bhh, 5, on ? Ui.alpha(Ui.ACCENT, 0x55) : (vh ? 0xFF34343F : 0xFF262630));
+                drawEye(g, vwx + 3, by2 + 3, on ? Ui.ACCENT : (vh ? Ui.TEXT : Ui.DIM), on ? 0xFF1A2A3A : (vh ? 0xFF34343F : 0xFF262630));
+                if (vh) tip = on ? "Leave worker view" : "View through this worker's eyes";
+                btns.add(new Btn(vwx, by2, 24, bhh, () -> {
                     if (AdminState.followId == nid) AdminState.followId = -1;
                     else { AdminState.followId = nid; ClientData.selected = nid; editorFocused = false; }
+                }));
+                // remove button (two clicks)
+                boolean rh = Ui.in(mx, my, rmx, by2, 18, bhh);
+                Ui.rrect(g, rmx, by2, 18, bhh, 5, armed ? Ui.RED : (rh ? 0xFF4A2A30 : 0xFF262630));
+                int xc = armed ? 0xFF0C0C10 : (rh ? Ui.RED : Ui.DIM);
+                if (armed) {
+                    g.text(font, "!", rmx + 9 - font.width("!") / 2, by2 + 5, xc, false);
+                } else {
+                    for (int k = 0; k < 6; k++) {
+                        g.fill(rmx + 6 + k, by2 + 6 + k, rmx + 7 + k, by2 + 7 + k, xc);
+                        g.fill(rmx + 6 + k, by2 + 11 - k, rmx + 7 + k, by2 + 12 - k, xc);
+                    }
+                }
+                if (rh) tip = armed ? "Click again to remove" : "Remove worker";
+                btns.add(new Btn(rmx, by2, 18, bhh, () -> {
+                    long now = System.currentTimeMillis();
+                    if (removeArm == nid && now - removeArmAt < 2500) {
+                        JsonObject ro = new JsonObject();
+                        ro.addProperty("t", "remove");
+                        ro.addProperty("id", nid);
+                        AdminState.send(ro);
+                        removeArm = -1;
+                        if (AdminState.followId == nid) AdminState.followId = -1;
+                    } else {
+                        removeArm = nid;
+                        removeArmAt = now;
+                    }
                 }));
             }
         }
@@ -1181,7 +1196,7 @@ public class AdminScreen extends Screen {
         bx -= bw + 4;
         symButton(g, bx, by, bw, bh, 1, Ui.RED, true, sel != null && sel.running(), "Stop (Shift+F5)", () -> sendSelected("stop"));
         bx -= bw + 4;
-        symButton(g, bx, by, bw, bh, 0, Ui.GREEN, true, ready, "Run (Ctrl+Enter)", this::runSelected);
+        symButton(g, bx, by, bw, bh, 0, Ui.GREEN, true, ready && doc.name.startsWith("workers/"), "Run (Ctrl+Enter)", this::runSelected);
         bx += 0;
         String title = sel == null ? "No worker selected" : (doc == null ? "Loading..." : doc.name + ".py");
         String shown = bx - dockX - 56 < 36 ? "" : font.plainSubstrByWidth(title, bx - dockX - 56);

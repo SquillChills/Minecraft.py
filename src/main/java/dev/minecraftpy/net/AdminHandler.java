@@ -108,6 +108,10 @@ public final class AdminHandler {
                         log(p, n.getId(), "No script named '" + name + "' (expected config/minecraft_py/scripts/" + name + ".py)");
                         return;
                     }
+                    if (!ScriptStore.isWorkerScript(name)) {
+                        log(p, n.getId(), "Only worker scripts can be run. '" + name + ".py' is a reference script: import it from a worker script.");
+                        return;
+                    }
                     n.setScriptName(name);
                     ScriptSession.start(n, name, s);
                 }

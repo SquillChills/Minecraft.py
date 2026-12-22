@@ -16,10 +16,11 @@ import java.util.stream.Stream;
 
 /** Scripts live in <game dir>/config/minecraft_py/scripts/*.py (Minecraft.py's own Python-like language) so they can also be edited externally. */
 public final class ScriptStore {
-    private static final Pattern VALID = Pattern.compile("(workers/)?[A-Za-z0-9_-]{1,40}");
+    private static final Pattern VALID = Pattern.compile("((workers|examples)/)?[A-Za-z0-9_-]{1,40}");
     private static final String[] SAMPLES = {"hello", "miner", "lumberjack"};
 
     public static final String WORKER_DIR = "workers/";
+    public static final String EXAMPLES_DIR = "examples/";
 
     private ScriptStore() {}
 
@@ -47,7 +48,15 @@ public final class ScriptStore {
     public static void init() {
         try {
             Files.createDirectories(dir());
-            for (String s : SAMPLES) copyResource("/minecraft_py/samples/" + s + ".py", file(s), false);
+            Files.createDirectories(dir().resolve(EXAMPLES_DIR));
+            for (String s : SAMPLES) {
+                // the samples used to live next to the user's scripts: drop the untouched old copies
+                Path old = file(s);
+                try (InputStream in = ScriptStore.class.getResourceAsStream("/minecraft_py/samples/" + s + ".py")) {
+                    if (in != null && Files.exists(old) && java.util.Arrays.equals(Files.readAllBytes(old), in.readAllBytes())) Files.delete(old);
+                }
+                copyResource("/minecraft_py/samples/" + s + ".py", file(EXAMPLES_DIR + s), false);
+            }
         } catch (IOException e) {
             MinecraftPyMod.LOG.error("Could not set up script folder", e);
         }
@@ -63,7 +72,7 @@ public final class ScriptStore {
 
     public static List<String> list() {
         List<String> names = new ArrayList<>();
-        for (String prefix : new String[]{"", WORKER_DIR}) {
+        for (String prefix : new String[]{"", WORKER_DIR, EXAMPLES_DIR}) {
             try (Stream<Path> s = Files.list(dir().resolve(prefix))) {
                 s.map(p -> p.getFileName().toString())
                         .filter(n -> n.endsWith(".py"))
@@ -75,6 +84,14 @@ public final class ScriptStore {
             }
         }
         return names;
+    }
+
+    /** Source of a reference script for "import name": a plain script, or one from the examples folder. Never a worker script. */
+    public static String importSource(String name) {
+        for (String n : new String[]{name, EXAMPLES_DIR + name}) {
+            if (validName(n) && !isWorkerScript(n) && exists(n)) return read(n);
+        }
+        return null;
     }
 
     public static boolean exists(String name) {
@@ -92,7 +109,7 @@ public final class ScriptStore {
     }
 
     public static void delete(String name) throws IOException {
-        if (validName(name) && !isWorkerScript(name)) Files.deleteIfExists(file(name));
+        if (validName(name) && !isWorkerScript(name) && !name.startsWith(EXAMPLES_DIR)) Files.deleteIfExists(file(name));
     }
 
     /** Removes a worker's own script (called when the worker itself is removed). */
