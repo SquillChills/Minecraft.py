@@ -828,23 +828,42 @@ public class AdminScreen extends Screen {
         hover = new HoverInfo(l, box);
     }
 
-    private static void line(GuiGraphicsExtractor g, double x1, double y1, double x2, double y2, int col) {
-        int n = (int) Math.max(1, Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)));
-        for (int k = 0; k <= n; k++) {
-            int px = (int) Math.floor(x1 + (x2 - x1) * k / n), py = (int) Math.floor(y1 + (y2 - y1) * k / n);
-            g.fill(px, py, px + 2, py + 2, col);
+    /** One physical-pixel-wide anti-aliased line (Xiaolin Wu). Coordinates are physical pixels (GUI scale already applied). */
+    private static void aaLine(GuiGraphicsExtractor g, double x1, double y1, double x2, double y2) {
+        boolean steep = Math.abs(y2 - y1) > Math.abs(x2 - x1);
+        if (steep) { double t = x1; x1 = y1; y1 = t; t = x2; x2 = y2; y2 = t; }
+        if (x1 > x2) { double t = x1; x1 = x2; x2 = t; t = y1; y1 = y2; y2 = t; }
+        double grad = x2 == x1 ? 0 : (y2 - y1) / (x2 - x1);
+        for (int x = (int) Math.floor(x1); x <= (int) Math.ceil(x2); x++) {
+            double yy = y1 + grad * (x - x1);
+            int yi = (int) Math.floor(yy);
+            double f = yy - yi;
+            aaPlot(g, steep, x, yi, 1 - f);
+            aaPlot(g, steep, x, yi + 1, f);
         }
     }
 
-    /** White outline of the hovered box: the edges of the three faces that face the camera. */
+    private static void aaPlot(GuiGraphicsExtractor g, boolean steep, int x, int y, double cover) {
+        int a = (int) Math.round(cover * 255);
+        if (a < 8) return;
+        int col = (a << 24) | 0xFFFFFF;
+        if (steep) g.fill(y, x, y + 1, x + 1, col);
+        else g.fill(x, y, x + 1, y + 1, col);
+    }
+
+    /** Thin white outline of the hovered box: the edges of the three faces that face the camera. */
     private void drawHoverBox(GuiGraphicsExtractor g) {
         if (hover == null) return;
         var b = hover.box();
         double[] f = AdminState.forward();
+        double s = minecraft.getWindow().getGuiScale();
         double[][] c = new double[8][];
         for (int i = 0; i < 8; i++) {
-            c[i] = AdminState.project((i & 1) == 0 ? b.minX : b.maxX, (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ, width, height);
+            double[] p = AdminState.project((i & 1) == 0 ? b.minX : b.maxX, (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ, width, height);
+            c[i] = new double[]{p[0] * s, p[1] * s};
         }
+        g.pose().pushMatrix();
+        g.pose().scale((float) (1.0 / s), (float) (1.0 / s)); // draw in real screen pixels instead of chunky GUI pixels
         for (int axis = 0; axis < 3; axis++) {
             int bit = 1 << axis;
             int want = f[axis] < 0 ? bit : 0; // the face turned towards the camera
@@ -853,10 +872,11 @@ public class AdminScreen extends Screen {
                 for (int k = 0; k < 3; k++) {
                     int j = i ^ (1 << k);
                     if (k == axis || j < i) continue;
-                    line(g, c[i][0], c[i][1], c[j][0], c[j][1], 0xFFFFFFFF);
+                    aaLine(g, c[i][0], c[i][1], c[j][0], c[j][1]);
                 }
             }
         }
+        g.pose().popMatrix();
     }
 
     private void drawHoverTip(GuiGraphicsExtractor g) {
