@@ -30,7 +30,8 @@ public abstract class ProjectionMixin {
         boolean zeroToOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
         // shift the view so the focus point sits in the middle of the free area between the UI panels
         float sx = halfW * (1f - 2f * AdminState.centerX), sy = halfH * (2f * AdminState.centerY - 1f);
-        cir.setReturnValue(dest.setOrtho(-halfW + sx, halfW + sx, -halfH + sy, halfH + sy, AdminState.near(), AdminState.far(), zeroToOne));
+        // Minecraft 26.x uses reverse-Z (depth test GREATER): vanilla passes far, near to JOML, so do the same.
+        cir.setReturnValue(dest.setOrtho(-halfW + sx, halfW + sx, -halfH + sy, halfH + sy, AdminState.far(), AdminState.near(), zeroToOne));
     }
 
     /** The camera caches matrices by version; our matrix changes with the zoom, so always report a new version. */

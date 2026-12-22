@@ -169,7 +169,8 @@ final class SelfTest {
                 if (tick - mark == 20) { try { var fld = mc.textInputManager().getClass().getDeclaredField("textInputEnabled"); fld.setAccessible(true); log("later textInputEnabled=" + fld.get(mc.textInputManager())); } catch (Throwable t) { log("reflect fail " + t); } }
                 if (tick - mark == 150) AdminState.followId = ClientData.selected;
                 if (tick - mark == 170) { log("follow view"); Screenshot.grab(mc, false); AdminState.followId = -1; }
-                if (tick - mark == 200) Screenshot.grab(mc, false);
+                if (tick - mark == 180) AdminState.zoom = 3.5f;
+                if (tick - mark == 215) Screenshot.grab(mc, false);
                 if (tick - mark == 260) {
                     dumpConsole();
                     Screenshot.grab(mc, false);

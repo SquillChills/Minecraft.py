@@ -12,7 +12,8 @@
     "EntityRenderDispatcherMixin",
     "SectionHideMixin",
     "ClientChunkCacheMixin",
-    "ClientLevelMixin"
+    "ClientLevelMixin",
+    "LightEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1
