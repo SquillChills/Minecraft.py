@@ -380,6 +380,9 @@ public class AdminScreen extends Screen {
         lastClickX = x;
         lastClickY = y;
         if (grabScrollBar(x, y)) return true;
+        fdName = null;
+        fdActive = false;
+        for (FileRow r : fileRows) if (y >= r.y() && y < r.y() + 15 && x >= M + 4 && x < M + cardL - 4 && !r.name().equals(renScript)) { fdName = r.name(); fdX = x; fdY = y; }
         if (pinned != null) {
             int row = pinnedRow(x, y);
             if (row >= 0) {
@@ -471,6 +474,10 @@ public class AdminScreen extends Screen {
         Doc doc = currentDoc();
         if (invId >= 0) return true;
         if (sbDrag != null) { moveScrollBar(event.y()); return true; }
+        if (fdName != null) {
+            if (!fdActive && Math.hypot(event.x() - fdX, event.y() - fdY) > 5) fdActive = true;
+            if (fdActive) return true;
+        }
         if (midRegion != 0) {
             midAccX += dx;
             midAccY += dy;
@@ -527,6 +534,9 @@ public class AdminScreen extends Screen {
             rotDrag = false;
         }
         if (event.isMiddleMouse()) { zoomDrag = false; midRegion = 0; }
+        if (fdActive && fdName != null) dropFile();
+        fdName = null;
+        fdActive = false;
         sbDrag = null;
         resizeH = false;
         return super.mouseReleased(event);
@@ -778,6 +788,77 @@ public class AdminScreen extends Screen {
 
     // ================================================================ files
 
+    // ---- drag to re-arrange files
+
+    private record FileRow(String name, int y) {}
+    private final List<FileRow> fileRows = new ArrayList<>();
+    private List<String> fileOrder;
+    private String fdName;
+    private boolean fdActive;
+    private double fdX, fdY;
+
+    private static java.nio.file.Path orderFile() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("minecraft_py_file_order.json");
+    }
+
+    private List<String> order() {
+        if (fileOrder == null) {
+            fileOrder = new ArrayList<>();
+            try {
+                java.nio.file.Path p = orderFile();
+                if (java.nio.file.Files.exists(p))
+                    for (com.google.gson.JsonElement e : com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(p)).getAsJsonArray()) fileOrder.add(e.getAsString());
+            } catch (Exception ignored) {}
+        }
+        return fileOrder;
+    }
+
+    private List<String> sortedScripts() {
+        List<String> o = order();
+        List<String> l = new ArrayList<>(ClientData.scripts);
+        l.sort(java.util.Comparator.comparingInt((String s) -> { int i = o.indexOf(s); return i < 0 ? Integer.MAX_VALUE : i; }).thenComparing(s -> s));
+        return l;
+    }
+
+    private static String groupOf(String name) { return name.contains("/") ? name.substring(0, name.indexOf('/') + 1) : ""; }
+
+    /** Index into fileRows of the row the dragged file would be dropped before (rows.size() = after the last), or -1. */
+    private int fileDropIndex() {
+        String grp = groupOf(fdName);
+        int last = -1;
+        for (int i = 0; i < fileRows.size(); i++) {
+            FileRow r = fileRows.get(i);
+            if (!groupOf(r.name()).equals(grp)) continue;
+            last = i;
+            if (my < r.y() + 8) return i;
+        }
+        return last < 0 ? -1 : last + 1;
+    }
+
+    private void dropFile() {
+        int ti = fileDropIndex();
+        if (ti < 0) return;
+        String grp = groupOf(fdName);
+        List<String> grpList = new ArrayList<>();
+        for (String s : sortedScripts()) if (groupOf(s).equals(grp)) grpList.add(s);
+        String before = ti < fileRows.size() ? fileRows.get(ti).name() : null;
+        grpList.remove(fdName);
+        int at = before == null || !grpList.contains(before) ? grpList.size() : grpList.indexOf(before);
+        if (before != null && !grpList.contains(before)) {
+            // next visible row belongs to another group: drop at the end of this group
+            at = grpList.size();
+        }
+        grpList.add(at, fdName);
+        List<String> o = order();
+        o.removeAll(grpList);
+        o.addAll(grpList);
+        try {
+            com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+            for (String s : o) arr.add(s);
+            java.nio.file.Files.writeString(orderFile(), arr.toString());
+        } catch (Exception ignored) {}
+    }
+
     private void drawFiles(GuiGraphicsExtractor g) {
         int cx = M, cy = filesY, cw = cardL, ch = filesH;
         Ui.card(g, cx, cy, cw, ch);
@@ -816,15 +897,16 @@ public class AdminScreen extends Screen {
         String q = fileFilter.toLowerCase();
         for (String folder : new String[]{"workers/", "", "examples/"}) {
             if (folder.isEmpty()) {
-                for (String s : ClientData.scripts) if (!s.contains("/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
+                for (String s : sortedScripts()) if (!s.contains("/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
                 continue;
             }
             boolean head = false;
-            for (String s : ClientData.scripts) if (s.startsWith(folder) && (q.isEmpty() || s.toLowerCase().contains(q))) {
+            for (String s : sortedScripts()) if (s.startsWith(folder) && (q.isEmpty() || s.toLowerCase().contains(q))) {
                 if (!head) { list.add(folder); head = true; }
                 if ((folder.equals("workers/") ? workersOpen : examplesOpen) || !q.isEmpty()) list.add(s);
             }
         }
+        fileRows.clear();
         int cap = Math.max(1, (bottom - top) / rh);
         filesScroll = Math.max(0, Math.min(filesScroll, Math.max(0, list.size() - cap)));
         if (list.isEmpty()) g.text(font, ClientData.scripts.isEmpty() ? "No scripts yet" : "No matches", cx + 12, top + 2, Ui.DIM, false);
@@ -832,6 +914,7 @@ public class AdminScreen extends Screen {
         int y = top;
         for (int i = filesScroll; i < Math.min(list.size(), filesScroll + cap); i++, y += rh) {
             String name = list.get(i);
+            if (!name.endsWith("/") && y + rh <= bottom) fileRows.add(new FileRow(name, y));
             if (name.equals("workers/") || name.equals("examples/")) {
                 boolean isW = name.equals("workers/");
                 boolean fo = isW ? workersOpen : examplesOpen;
@@ -862,6 +945,16 @@ public class AdminScreen extends Screen {
                 if (xh) tip = armedDel ? "Click again to delete" : "Delete script";
                 btns.add(new Btn(rx - 1, ry - 1, 13, 13, () -> deleteFile(name)));
             }
+        }
+        if (fdActive && fdName != null) {
+            int ti = fileDropIndex();
+            if (ti >= 0) {
+                int ly = ti < fileRows.size() ? fileRows.get(ti).y() - 1 : fileRows.get(fileRows.size() - 1).y() + rh - 1;
+                g.fill(cx + 6, ly, cx + cw - 8, ly + 2, Ui.ACCENT);
+            }
+            String gl = fdName.substring(fdName.indexOf('/') + 1) + ".py";
+            g.fill(mx + 6, my - 1, mx + 14 + font.width(gl), my + 11, 0xCC26262E);
+            g.text(font, gl, mx + 10, my + 1, Ui.TEXT, false);
         }
         if (list.size() > cap) {
             int th = Math.max(10, (bottom - top) * cap / list.size());
