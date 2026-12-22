@@ -62,7 +62,8 @@ public class AdminScreen extends Screen {
     private boolean consoleOpen = true;
     private boolean filesOpen = true;
     private int filesY, filesH, filesScroll, removeArm = -1;
-    private long removeArmAt;
+    private long removeArmAt, fileArmAt;
+    private String fileArm;
     private boolean optSynced;
     private String tip;
     private boolean textOn;
@@ -499,12 +500,12 @@ public class AdminScreen extends Screen {
     private void drawFiles(GuiGraphicsExtractor g) {
         int cx = M, cy = filesY, cw = cardL, ch = filesH;
         Ui.card(g, cx, cy, cw, ch);
-        button(g, cx + 8, cy + 6, 22, 16, filesOpen ? "v" : "^", Ui.DIM, false, true, () -> filesOpen = !filesOpen);
-        if (Ui.in(mx, my, cx + 8, cy + 6, 22, 16)) tip = filesOpen ? "Collapse files" : "Expand files";
-        g.text(font, "Files", cx + 38, cy + 10, Ui.TEXT, false);
+        g.text(font, "Files", cx + 12, cy + 10, Ui.TEXT, false);
+        button(g, cx + cw - 30, cy + 6, 22, 16, filesOpen ? "v" : "^", Ui.DIM, false, true, () -> filesOpen = !filesOpen);
+        if (Ui.in(mx, my, cx + cw - 30, cy + 6, 22, 16)) tip = filesOpen ? "Collapse files" : "Expand files";
         if (!filesOpen) return;
-        button(g, cx + cw - 30, cy + 6, 22, 16, "+", Ui.GREEN, true, true, this::newFile);
-        if (Ui.in(mx, my, cx + cw - 30, cy + 6, 22, 16)) tip = "New script";
+        button(g, cx + cw - 56, cy + 6, 22, 16, "+", Ui.GREEN, true, true, this::newFile);
+        if (Ui.in(mx, my, cx + cw - 56, cy + 6, 22, 16)) tip = "New script";
         int top = cy + 28, bottom = cy + ch - 6, rh = 16;
         List<String> list = ClientData.scripts;
         int cap = Math.max(1, (bottom - top) / rh);
@@ -519,8 +520,18 @@ public class AdminScreen extends Screen {
             boolean hover = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
             if (active) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, Ui.alpha(Ui.ACCENT, 0x40));
             else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
-            g.text(font, font.plainSubstrByWidth(name + ".py", cw - 24), cx + 12, y + 4, active ? Ui.TEXT : Ui.DIM, false);
-            if (hover) tip = "Open in the selected worker's editor";
+            g.text(font, font.plainSubstrByWidth(name + ".py", cw - 40), cx + 12, y + 4, active ? Ui.TEXT : Ui.DIM, false);
+            boolean armedDel = name.equals(fileArm) && System.currentTimeMillis() - fileArmAt < 2500;
+            if ((hover || armedDel) && y + rh <= bottom) {
+                int rx = cx + cw - 20, ry = y + 2;
+                boolean xh = Ui.in(mx, my, rx - 1, ry - 1, 13, 13) && my < bottom;
+                Ui.rrect(g, rx, ry, 11, 11, 3, armedDel ? Ui.RED : (xh ? 0xFF3A2A2E : 0xFF26262E));
+                String xs = armedDel ? "!" : "x";
+                g.text(font, xs, rx + 6 - font.width(xs) / 2, ry + 2, armedDel ? 0xFF0C0C10 : (xh ? Ui.RED : Ui.FAINT), false);
+                if (xh) tip = armedDel ? "Click again to delete" : "Delete script";
+                btns.add(new Btn(rx - 1, ry - 1, 13, 13, () -> deleteFile(name)));
+            }
+            if (hover && tip == null) tip = "Open in the selected worker's editor";
             if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> openFile(name)));
         }
         g.disableScissor();
@@ -529,6 +540,45 @@ public class AdminScreen extends Screen {
             int ty = top + (bottom - top - th) * filesScroll / Math.max(1, list.size() - cap);
             Ui.rrect(g, cx + cw - 5, ty, 2, th, 1, 0xFF3A3A48);
         }
+    }
+
+    /** Two clicks within 2.5 s delete a script file (the first click only arms the button). */
+    private void deleteFile(String name) {
+        long now = System.currentTimeMillis();
+        if (!name.equals(fileArm) || now - fileArmAt >= 2500) {
+            fileArm = name;
+            fileArmAt = now;
+            return;
+        }
+        fileArm = null;
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "delete_script");
+        o.addProperty("name", name);
+        AdminState.send(o);
+        // editors showing the deleted script reload (a fresh starter script) instead of re-creating the file on save
+        List<Integer> ids = new ArrayList<>();
+        for (var e : ClientData.DOCS.entrySet()) if (e.getValue().name.equals(name)) ids.add(e.getKey());
+        for (int id : ids) {
+            ClientData.DOCS.remove(id);
+            ClientData.REQUESTED.remove(id);
+        }
+    }
+
+    /** A 18x11 almond-shaped eye: lid outline, iris and pupil. */
+    private void drawEye(GuiGraphicsExtractor g, int x, int y, int ec, int bg) {
+        int w = 18, h = 11;
+        for (int r = 0; r < h; r++) {
+            double t = (r - 5) / 5.6;
+            int hw = (int) Math.round(9 * Math.sqrt(Math.max(0, 1 - t * t)));
+            if (hw < 1) continue;
+            g.fill(x + 9 - hw, y + r, x + 9 + hw, y + r + 1, ec);
+            if (r > 0 && r < h - 1 && hw > 2) g.fill(x + 9 - hw + 1, y + r, x + 9 + hw - 1, y + r + 1, bg);
+        }
+        for (int r = -3; r <= 3; r++) {
+            int hw = (int) Math.round(Math.sqrt(Math.max(0, 9.5 - r * r)));
+            g.fill(x + 9 - hw, y + 5 + r, x + 9 + hw, y + 6 + r, ec);
+        }
+        g.fill(x + 8, y + 4, x + 10, y + 6, bg);
     }
 
     /** Load a saved script into the selected worker's editor (its current edits are saved first). */
@@ -825,9 +875,7 @@ public class AdminScreen extends Screen {
                 boolean eh = Ui.in(mx, my, ex0 - 2, ey0 - 3, 22, 16) && my < rosterBottom();
                 int ec = on ? Ui.ACCENT : (eh ? Ui.TEXT : Ui.FAINT);
                 if (on || eh) Ui.rrect(g, ex0 - 3, ey0 - 3, 22, 16, 5, on ? Ui.alpha(Ui.ACCENT, 0x30) : 0x20FFFFFF);
-                Ui.rrect(g, ex0, ey0, 16, 10, 5, ec);
-                Ui.rrect(g, ex0 + 1, ey0 + 1, 14, 8, 4, sel ? 0xFF24242E : 0xFF18181F);
-                Ui.rrect(g, ex0 + 5, ey0 + 2, 6, 6, 3, ec);
+                drawEye(g, ex0 - 1, ey0, ec, sel ? 0xFF24242E : 0xFF18181F);
                 final int nid = n.id();
                 if (my < rosterBottom()) btns.add(new Btn(ex0 - 3, ey0 - 3, 22, 16, () -> {
                     if (AdminState.followId == nid) AdminState.followId = -1;

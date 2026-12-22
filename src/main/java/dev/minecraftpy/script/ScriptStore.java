@@ -82,6 +82,10 @@ public final class ScriptStore {
         return "# New script. Press Ctrl+Enter to run it. Press F1 to see everything a worker can do.\nx, y, z = pos()\nsay(\"Hello from \" + str((x, y, z)))\n";
     }
 
+    public static void delete(String name) throws IOException {
+        if (validName(name)) Files.deleteIfExists(file(name));
+    }
+
     public static void write(String name, String source) throws IOException {
         Files.createDirectories(dir());
         Files.writeString(file(name), source, StandardCharsets.UTF_8);

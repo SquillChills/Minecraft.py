@@ -93,6 +93,12 @@ public final class AdminHandler {
                     ScriptStore.write(name, o.get("src").getAsString());
                     sendScripts(p);
                 }
+                case "delete_script" -> {
+                    String name = o.get("name").getAsString();
+                    if (!ScriptStore.validName(name)) return;
+                    ScriptStore.delete(name);
+                    sendScripts(p);
+                }
                 case "run" -> {
                     NpcEntity n = find(o.get("id").getAsInt());
                     String name = o.get("name").getAsString();
