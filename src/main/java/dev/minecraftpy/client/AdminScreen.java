@@ -697,17 +697,14 @@ public class AdminScreen extends Screen {
     }
 
     private void invSlot(GuiGraphicsExtractor g, int x, int y, ItemStack st, String emptyTip) {
-        g.fill(x, y, x + 18, y + 18, 0xFF8B8B8B);
-        g.fill(x, y, x + 17, y + 1, 0xFF373737);
-        g.fill(x, y, x + 1, y + 17, 0xFF373737);
-        g.fill(x + 1, y + 17, x + 18, y + 18, 0xFFFFFFFF);
-        g.fill(x + 17, y + 1, x + 18, y + 18, 0xFFFFFFFF);
+        Ui.rrect(g, x, y, 18, 18, 3, Ui.EDGE_HI);
+        Ui.rrect(g, x + 1, y + 1, 16, 16, 2, 0xFF16161C);
         if (!st.isEmpty()) {
             g.item(st, x + 1, y + 1);
             g.itemDecorations(font, st, x + 1, y + 1);
         }
         if (Ui.in(mx, my, x, y, 18, 18)) {
-            g.fill(x + 1, y + 1, x + 17, y + 17, 0x80FFFFFF);
+            Ui.rrect(g, x + 1, y + 1, 16, 16, 2, Ui.alpha(Ui.ACCENT, 0x40));
             if (!st.isEmpty()) g.setTooltipForNextFrame(font, st, mx, my);
             else if (emptyTip != null) g.setTooltipForNextFrame(font, Component.literal(emptyTip), mx, my);
         }
@@ -722,15 +719,11 @@ public class AdminScreen extends Screen {
         invPx = leftW + M;
         invPy = TOP_H + M;
         int px = invPx, py = invPy;
-        g.fill(px - 1, py - 1, px + INV_W + 1, py + INV_H + 1, 0xFF000000);
-        g.fill(px, py, px + INV_W, py + INV_H, 0xFFC6C6C6);
-        g.fill(px, py, px + INV_W - 1, py + 2, 0xFFFFFFFF);
-        g.fill(px, py, px + 2, py + INV_H - 1, 0xFFFFFFFF);
-        g.fill(px + 2, py + INV_H - 2, px + INV_W, py + INV_H, 0xFF555555);
-        g.fill(px + INV_W - 2, py + 2, px + INV_W, py + INV_H, 0xFF555555);
-        g.text(font, n.name() + "'s inventory", px + 8, py + 6, 0xFF404040, false);
+        Ui.rrect(g, px, py, INV_W, INV_H, 8, 0xFF131318); // opaque so the editor behind never shows through
+        Ui.card(g, px, py, INV_W, INV_H);
+        g.text(font, Ui.fit(font, n.name() + "'s inventory", INV_W - 30), px + 8, py + 6, Ui.TEXT, false);
         boolean xh = Ui.in(mx, my, px + INV_W - 16, py + 3, 12, 12);
-        g.text(font, "x", px + INV_W - 13, py + 6, xh ? 0xFFB02020 : 0xFF606060, false);
+        g.text(font, "x", px + INV_W - 13, py + 6, xh ? Ui.RED : Ui.FAINT, false);
         String[] names = {"Head", "Chest", "Legs", "Feet", "Main hand", "Off hand"};
         for (int i = 0; i < 6; i++) {
             int sx = px + 8 + i * 18 + (i >= 4 ? 10 : 0);
@@ -744,7 +737,7 @@ public class AdminScreen extends Screen {
                 invSlot(g, px + 8 + c * 18, sy, inv != null && idx < inv.slots().length ? inv.slots()[idx] : ItemStack.EMPTY, null);
             }
         }
-        g.text(font, "Read-only", px + 8, py + INV_H - 12, 0xFF707070, false);
+        g.text(font, "Read-only", px + 8, py + INV_H - 12, Ui.FAINT, false);
     }
 
     private int invPoll;
@@ -1632,7 +1625,7 @@ public class AdminScreen extends Screen {
             g.fill(lx, sy + 2, lx + 4, sy + 6, mc);
             g.text(font, sm, lx + 8, sy, mc == Ui.RED ? 0xFFE08888 : Ui.DIM, false);
         } else if (docsOpen) {
-            g.text(font, "Click an entry to insert it into your script", dockX + 12, sy, Ui.FAINT, false);
+            g.text(font, Ui.fit(font, "Click an entry to insert it into your script", dockW - 24), dockX + 12, sy, Ui.FAINT, false);
         }
     }
 
@@ -1643,7 +1636,7 @@ public class AdminScreen extends Screen {
 
     private List<DocRow> docRows(int width) {
         List<DocRow> rows = new ArrayList<>();
-        rows.add(new DocRow(0, "MINECRAFT.PY API  (click an entry to insert it)", null, Ui.ACCENT));
+        rows.add(new DocRow(0, "MINECRAFT.PY API", null, Ui.ACCENT));
         String lastCat = "";
         for (ApiSpec.Api a : ApiSpec.ALL) {
             if (!a.category.equals(lastCat)) {
@@ -1768,18 +1761,21 @@ public class AdminScreen extends Screen {
                         }
                         int tx = x + pad;
 
+                        int sigW = inner - (a.timed ? font.width("TAKES TIME") + 12 : 0);
                         g.text(font, a.name, tx, cy + 2, 0xFF4EC9B0, false);
                         tx += font.width(a.name);
                         StringBuilder ps = new StringBuilder("(");
                         for (int k = 0; k < a.params.size(); k++) {
                             if (k > 0) ps.append(", ");
                             ps.append(a.params.get(k).name());
-                            if (a.params.get(k).optional()) ps.append("=None");
+                            if (a.params.get(k).optional()) ps.append("?");
                         }
                         ps.append(")");
-                        g.text(font, ps.toString(), tx, cy + 2, Ui.TEXT, false);
-                        tx += font.width(ps.toString());
-                        g.text(font, " -> " + a.returns, tx, cy + 2, Ui.FAINT, false);
+                        String pstr = Ui.fit(font, ps.toString(), Math.max(20, x + pad + sigW - tx));
+                        g.text(font, pstr, tx, cy + 2, Ui.TEXT, false);
+                        tx += font.width(pstr);
+                        String rs = " -> " + a.returns;
+                        if (tx + font.width(rs) <= x + pad + sigW) g.text(font, rs, tx, cy + 2, Ui.FAINT, false);
                         if (a.timed) {
                             String t = "TAKES TIME";
                             int tw = font.width(t) + 6;

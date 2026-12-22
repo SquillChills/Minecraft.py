@@ -187,6 +187,7 @@ final class SelfTest {
                 } else if (tick - mark > 400) fail(mc, "script never loaded");
             }
             case 4 -> {
+                if (Boolean.getBoolean("minecraft_py.selftest.ui")) { uiTour(mc, tick - mark); return; }
                 if (SCRIPT_FILE != null) {
                     int t = tick - mark;
                     if (t == 1 && Boolean.getBoolean("minecraft_py.selftest.clear")) {
@@ -258,6 +259,29 @@ final class SelfTest {
             }
             default -> { }
         }
+    }
+
+    private static void ui(Minecraft mc, String field, Object v) {
+        try { var f = mc.gui.screen().getClass().getDeclaredField(field); f.setAccessible(true); f.set(mc.gui.screen(), v); } catch (Throwable t) { log("ui set " + field + " " + t); }
+    }
+
+    /** -Dminecraft_py.selftest.ui=true: screenshots of every panel at the default window size, then maximized. */
+    private static void uiTour(Minecraft mc, int t) {
+        if (mc.gui.screen() == null) return;
+        if (t == 30) log("ui size " + mc.getWindow().getGuiScaledWidth() + "x" + mc.getWindow().getGuiScaledHeight());
+        if (t == 40 || t == 200) Screenshot.grab(mc, false);
+        if (t == 50 || t == 210) ui(mc, "docsOpen", true);
+        if (t == 60 || t == 220) Screenshot.grab(mc, false);
+        if (t == 62 || t == 222) ui(mc, "docsScroll", 700);
+        if (t == 70 || t == 230) Screenshot.grab(mc, false);
+        if (t == 72 || t == 232) { ui(mc, "docsOpen", false); ui(mc, "docsScroll", 0); }
+        if (t == 80 || t == 240) {
+            try { var m = mc.gui.screen().getClass().getDeclaredMethod("openInventory", int.class); m.setAccessible(true); m.invoke(mc.gui.screen(), ClientData.selected); } catch (Throwable e) { log("inv " + e); }
+        }
+        if (t == 95 || t == 255) { Screenshot.grab(mc, false); ui(mc, "invId", -1); }
+        if (t == 100) { mc.getWindow().setFullscreen(true); log("toggled fullscreen"); }
+        if (t == 190) log("ui size " + mc.getWindow().getGuiScaledWidth() + "x" + mc.getWindow().getGuiScaledHeight());
+        if (t == 275) { dumpConsole(); phase = 5; mark = tick; }
     }
 
     private static void dumpConsole() {

@@ -472,10 +472,25 @@ public final class Actions {
             n.lookAt(le, 360f, 360f);
             n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
             n.doHurtTarget((net.minecraft.server.level.ServerLevel) n.level(), le);
+            collectDrops(n);
+        }
+
+        /** Death loot goes straight into the worker's inventory, like mined blocks. */
+        private void collectDrops(NpcEntity n) {
+            if (target.isAlive()) return;
+            for (net.minecraft.world.entity.item.ItemEntity ie : n.level().getEntitiesOfClass(
+                    net.minecraft.world.entity.item.ItemEntity.class, target.getBoundingBox().inflate(1.5),
+                    i -> !i.isRemoved() && i.getAge() <= 20)) {
+                ItemStack st = ie.getItem();
+                int inserted = insert(n.inventory, st.copy());
+                if (inserted >= st.getCount()) ie.discard();
+                else st.shrink(inserted);
+            }
         }
 
         @Override
         protected void run(NpcEntity n) {
+            if (ticks == 2) collectDrops(n);
             if (++ticks >= 10) succeed(new com.google.gson.JsonPrimitive(target.isAlive() ? (double) target.getHealth() : 0.0));
         }
     }
