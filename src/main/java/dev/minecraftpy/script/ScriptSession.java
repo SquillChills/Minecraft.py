@@ -30,6 +30,9 @@ import java.util.concurrent.TimeUnit;
  * look like ordinary blocking code while every game interaction still happens on the server thread.
  */
 public final class ScriptSession implements Interpreter.Host {
+    /** When false, a failed NPC action is printed to the console and returns None instead of raising NpcError (debug option, default on). */
+    public static volatile boolean stopOnError = true;
+
     private static final Map<UUID, ScriptSession> SESSIONS = new ConcurrentHashMap<>();
     /** Instant API calls (pos(), find(), ...) a script may make per server tick before it is paused until the next tick. */
     private static final int INSTANT_CALLS_PER_TICK = 16;
@@ -257,6 +260,7 @@ public final class ScriptSession implements Interpreter.Host {
 
     @Override
     public Object callApi(String name, List<Object> args, Map<String, Object> kw, int callLine) {
+        // (see stopOnError: when off, failed actions are reported in the console and return None instead of raising)
         ApiSpec.Api api = ApiSpec.get(name);
         JsonObject json = api.bind(args, kw);
         String op = name;
@@ -271,7 +275,11 @@ public final class ScriptSession implements Interpreter.Host {
         toServer.release();
         toScript.acquireUninterruptibly();
         if (stopFlag) throw new Interpreter.Stopped();
-        if (respError != null) throw new PyError("NpcError", respError, callLine);
+        if (respError != null) {
+            if (stopOnError) throw new PyError("NpcError", respError, callLine);
+            out.add("[NpcError ignored] " + respError + " (line " + callLine + ")");
+            return null;
+        }
         return respValue;
     }
 

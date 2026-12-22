@@ -76,7 +76,7 @@ Three sample scripts (`hello`, `lumberjack`, `miner`) ship with the mod.
 | **World** | `WASD` or click-and-drag to pan (Shift = fast), `Q` / `E` rotate 90 degrees, mouse wheel to zoom, click a worker to select it. The dotted outline marks your unlocked territory. |
 | **Workers (left)** | One card per worker with its status. `+` spawns a worker, the eye icon follows it in first person, `<` collapses the panel to a small tab. |
 | **Editor (right)** | The script of the selected worker. `>` collapses the whole editor + console dock to a small tab. Drag its left edge to resize the width, and the divider above the console to resize the height. |
-| **Console (bottom right)** | `print()` output, `say()` messages and errors. Click an error line to jump to that line of code. |
+| **Console (bottom right)** | `print()` output, `say()` messages and errors. Click an error line to jump to that line of code. `v` collapses it so the editor fills the dock. **Halt** toggles whether an `NpcError` stops the script (on by default); when off, failed actions are logged as `[NpcError ignored]` and return `None`, so the script keeps running. |
 
 ### Editor shortcuts
 
@@ -151,7 +151,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `mine(x, y, z)` | Break a block within 6 blocks (needs line of sight). Uses the best tool in the inventory. Returns `{item: count}`. |
 | `place(x, y, z, item)` | Place a block from the inventory within 6 blocks. |
 | `craft(item, times=1)` | Craft from the inventory. `item` may contain `*` like `find()`: `craft("*_wood", 4)` crafts the first matching item the worker has materials for. 2x2 recipes work anywhere; 3x3 recipes need a crafting table within 6 blocks. Returns `{item: count made}`. |
-| `get_cost(item)` | Materials one craft needs, as `{item: count}`. |
+| `get_cost(item)` | Materials one craft needs, as `{item: count}`. Accepts the same `*` wildcards as `craft`. |
 | `deposit(x, y, z, item=None, count=None)` | Put items into the chest at a position (everything if `item` is omitted). Returns how many moved. |
 | `withdraw(x, y, z, item, count=None)` | Take items out of a chest. Returns how many moved. |
 

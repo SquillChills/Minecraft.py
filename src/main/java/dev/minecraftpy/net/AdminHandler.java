@@ -65,6 +65,7 @@ public final class AdminHandler {
         try {
             switch (o.get("t").getAsString()) {
                 case "mode" -> setMode(p, o.get("on").getAsBoolean());
+                case "opt" -> ScriptSession.stopOnError = !o.has("stopOnError") || o.get("stopOnError").getAsBoolean();
                 case "move" -> {
                     if (ADMINS.contains(p.getUUID())) {
                         Vec3 to = ChunkLock.clamp(new Vec3(o.get("x").getAsDouble(), o.get("y").getAsDouble(),

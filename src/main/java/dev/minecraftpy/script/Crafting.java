@@ -109,14 +109,21 @@ public final class Crafting {
         return need;
     }
 
-    public static JsonObject getCost(NpcEntity n, Item item) {
-        List<Recipe> rs = recipesFor((ServerLevel) n.level(), item);
-        if (rs.isEmpty()) throw new NpcApi.ApiException(id(item) + " cannot be crafted");
+    /** Cost of the first of {@code candidates} the worker can afford (else of the first craftable one). */
+    public static JsonObject getCost(NpcEntity n, List<Item> candidates, String label) {
         Map<Item, Integer> have = haveMap(n);
-        Recipe chosen = rs.get(0);
-        for (Recipe r : rs) {
-            Map<Item, Integer> c = cost(r, have);
-            if (c != null && affordable(c, have)) { chosen = r; break; }
+        Recipe chosen = null, firstAny = null;
+        outer:
+        for (Item cand : candidates) {
+            for (Recipe r : recipesFor((ServerLevel) n.level(), cand)) {
+                if (firstAny == null) firstAny = r;
+                Map<Item, Integer> c = cost(r, have);
+                if (c != null && affordable(c, have)) { chosen = r; break outer; }
+            }
+        }
+        if (chosen == null) chosen = firstAny;
+        if (chosen == null) {
+            throw new NpcApi.ApiException(candidates.size() == 1 ? id(candidates.get(0)) + " cannot be crafted" : "nothing matching '" + label + "' can be crafted");
         }
         Map<Item, Integer> c = cost(chosen, have);
         JsonObject o = new JsonObject();

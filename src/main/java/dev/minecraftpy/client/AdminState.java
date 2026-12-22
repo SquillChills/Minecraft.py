@@ -18,6 +18,8 @@ public final class AdminState {
     public static boolean centered;
     /** True in a Developer world: the admin view is always on and Esc opens the pause menu instead of leaving. */
     public static boolean developer;
+    /** Whether an NpcError stops the running script (client copy of the server option; default on). */
+    public static boolean stopOnError = true;
     /** The world point at the centre of the screen. */
     public static double fx, fy, fz;
     public static float yaw = 45f, targetYaw = 45f;

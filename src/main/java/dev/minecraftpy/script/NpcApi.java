@@ -113,7 +113,7 @@ public final class NpcApi {
                 return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));
             }
             case "get_cost":
-                return Crafting.getCost(npc, item(s(a, "item")));
+                return Crafting.getCost(npc, items(s(a, "item")), s(a, "item"));
             case "say":
                 npc.setSay(s(a, "msg"));
                     dev.minecraftpy.net.AdminHandler.log(npc, "[say] " + s(a, "msg"));

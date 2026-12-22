@@ -59,6 +59,8 @@ public class AdminScreen extends Screen {
     private int dbg;
     private boolean rosterOpen = true;
     private boolean dockOpen = true;
+    private boolean consoleOpen = true;
+    private boolean optSynced;
     private String tip;
     private boolean textOn;
 
@@ -274,7 +276,7 @@ public class AdminScreen extends Screen {
         }
         // roster
         if (dockOpen && x >= dockX - M && x < dockX && y >= M && y <= height - M) { resizeW = true; return true; }
-        if (dockOpen && x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
+        if (dockOpen && consoleOpen && x >= dockX && y >= conY - 6 && y < conY) { resizeH = true; return true; }
         NpcInfo clicked = rosterAt(x, y);
         if (clicked != null) {
             ClientData.selected = clicked.id();
@@ -368,7 +370,7 @@ public class AdminScreen extends Screen {
         boolean hw = resizeW || Ui.in(mx, my, dockX - M, M, M, height - M * 2);
         boolean hh = resizeH || Ui.in(mx, my, dockX, conY - 6, dockW, 6);
         Ui.rrect(g, dockX - 5, edY + edH / 2 - 14, 3, 28, 1, hw ? Ui.ACCENT : 0x55FFFFFF);
-        Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
+        if (consoleOpen) Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
     }
 
     private static String snippet(ApiSpec.Api a) {
@@ -438,6 +440,7 @@ public class AdminScreen extends Screen {
         dockX = width - M - dockW;
         int bodyH = height - M * 2;
         conH = conHPref > 0 ? Math.max(60, Math.min(conHPref, bodyH - 140)) : Math.max(70, Math.min(150, (int) (bodyH * 0.28)));
+        if (!consoleOpen) conH = 28;
         conY = height - M - conH;
         edY = M;
         edH = dockOpen ? conY - 6 - edY : 44;
@@ -476,6 +479,7 @@ public class AdminScreen extends Screen {
         if (!dockOpen) editorFocused = false;
         if (dockOpen) drawDock(g, sel); else drawDockTab(g, sel);
         if (dockOpen) drawConsole(g, sel);
+        if (!optSynced) { optSynced = true; sendOptions(); }
         if (dockOpen) drawGrips(g);
         drawHints(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
@@ -935,15 +939,35 @@ public class AdminScreen extends Screen {
 
     // ================================================================ console
 
+    private void toggleStopOnError() {
+        AdminState.stopOnError = !AdminState.stopOnError;
+        sendOptions();
+    }
+
+    private void sendOptions() {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "opt");
+        o.addProperty("stopOnError", AdminState.stopOnError);
+        AdminState.send(o);
+    }
+
     private void drawConsole(GuiGraphicsExtractor g, NpcInfo sel) {
         Ui.card(g, dockX, conY, dockW, conH);
         g.text(font, "Console", dockX + 12, conY + 10, Ui.TEXT, false);
         if (sel != null) Ui.chip(g, font, dockX + 12 + font.width("Console") + 8, conY + 8, sel.name(), statusColor(sel));
+        button(g, dockX + dockW - 30, conY + 6, 22, 16, consoleOpen ? "v" : "^", Ui.DIM, false, true, () -> consoleOpen = !consoleOpen);
+        if (Ui.in(mx, my, dockX + dockW - 30, conY + 6, 22, 16)) tip = consoleOpen ? "Collapse console" : "Expand console";
+        int chipEnd = dockX + 12 + font.width("Console") + 8 + (sel == null ? 0 : font.width(sel.name()) + 16);
+        if (dockX + dockW - 126 > chipEnd + 4) {
+            button(g, dockX + dockW - 126, conY + 6, 44, 16, "Halt", Ui.GREEN, AdminState.stopOnError, true, this::toggleStopOnError);
+            if (Ui.in(mx, my, dockX + dockW - 126, conY + 6, 44, 16)) tip = "NpcErrors stop the script: " + (AdminState.stopOnError ? "ON" : "OFF") + " (click to toggle)";
+        }
         Deque<String> log = sel == null ? null : ClientData.LOGS.get(sel.id());
-        button(g, dockX + dockW - 52, conY + 6, 44, 16, "Clear", Ui.DIM, false, log != null && !log.isEmpty(), () -> {
+        button(g, dockX + dockW - 78, conY + 6, 44, 16, "Clear", Ui.DIM, false, log != null && !log.isEmpty(), () -> {
             if (log != null) log.clear();
             consoleScroll = 0;
         });
+        if (!consoleOpen) return;
         int top = conY + 28, bottom = conY + conH - 8;
         int tx = dockX + 14;
         int inner = dockW - 30;
