@@ -137,4 +137,10 @@ public final class Ui {
         out.add(cur.toString());
         return out;
     }
+
+    /** Text trimmed to a pixel width with a trailing ellipsis. */
+    public static String fit(Font font, String text, int w) {
+        if (font.width(text) <= w) return text;
+        return font.plainSubstrByWidth(text, Math.max(0, w - font.width("..."))) + "...";
+    }
 }

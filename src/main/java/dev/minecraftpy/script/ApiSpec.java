@@ -161,7 +161,7 @@ public final class ApiSpec {
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
         api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
                 "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");
-        api("Senses", "health", "", "float", false, "The NPC's health (20.0 is full).");
+        api("Senses", "health", "target:e?", "float", false, "Health of an entity (a dict from entities(), or its id), or of this worker when called with no argument (20.0 is full). Returns 0 if the entity is gone or dead.");
         api("Utility", "say", "msg", "None", false, "Show a message in the console.");
         api("Utility", "wait", "seconds:n?", "None", true, "Pause the script for some seconds (default 1).");
     }

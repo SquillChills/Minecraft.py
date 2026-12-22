@@ -168,8 +168,8 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
 | `entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{id, type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
 | `attack(target)` | Hit an entity once with the equipped item (`equip(...)` a weapon first). `target` is a dict from `entities()` or its `id`; it must be within 3 blocks and in line of sight. Takes half a second and returns the target's health afterwards (`0` if it died). |
+| `health(target?)` | Health of an entity (dict from `entities()` or its `id`); with no argument, the worker's own health. `0` if gone or dead. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
-| `health()` | The worker's health (20.0 is full). |
 
 ### Utility
 

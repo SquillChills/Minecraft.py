@@ -99,8 +99,13 @@ public final class NpcApi {
         switch (op) {
             case "pos":
                 return Actions.posJson(npc);
-            case "health":
-                return new JsonPrimitive(npc.getHealth());
+            case "health": {
+                if (!has(a, "target")) return new JsonPrimitive(npc.getHealth());
+                net.minecraft.world.entity.Entity e = world.getEntity(i(a, "target"));
+                if (e instanceof net.minecraft.world.entity.LivingEntity le && !e.isRemoved() && le.isAlive()
+                        && ChunkLock.isUnlocked(e.getX(), e.getZ())) return new JsonPrimitive((double) le.getHealth());
+                return new JsonPrimitive(0.0);
+            }
             case "distance": {
                 // same measure as the 6-block reach limit of mine() and place(): worker position to the block's centre
                 BlockPos target;

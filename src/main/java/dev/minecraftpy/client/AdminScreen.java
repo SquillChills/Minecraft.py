@@ -932,7 +932,7 @@ public class AdminScreen extends Screen {
             if (active) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, Ui.alpha(Ui.ACCENT, 0x40));
             else if (hover) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
             if (name.equals(renScript)) drawRenameBox(g, cx + 10 + (wf ? 8 : 0), y + 1, cw - 28 - (wf ? 8 : 0), rh - 3);
-            else g.text(font, font.plainSubstrByWidth(label + ".py", cw - 40 - (wf ? 8 : 0)), cx + 12 + (wf ? 8 : 0), y + 4, active ? Ui.TEXT : Ui.DIM, false);
+            else g.text(font, Ui.fit(font, label + ".py", cw - 40 - (wf ? 8 : 0)), cx + 12 + (wf ? 8 : 0), y + 4, active ? Ui.TEXT : Ui.DIM, false);
             boolean armedDel = name.equals(fileArm) && System.currentTimeMillis() - fileArmAt < 2500;
             if (hover && tip == null) tip = name.startsWith("workers/") ? "Worker script (deleted with its worker)" : (wf ? "Example: read-only reference, import it from a worker script" : "Reference script: open it, or import it from a worker script");
             if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> { if (clickCount >= 2 && !name.startsWith("examples/")) startRenameScript(name); else openFile(name); }));
@@ -1486,9 +1486,9 @@ public class AdminScreen extends Screen {
             int tx = x0 + 34;
             int nameW = (showBtns ? bcx - 4 : x0 + w - 6) - tx;
             if (renWorker == nid) drawRenameBox(g, tx - 3, y + 3, nameW + 3, 13);
-            else g.text(font, font.plainSubstrByWidth(n.name(), nameW), tx, y + 6, Ui.TEXT, false);
+            else g.text(font, Ui.fit(font, n.name(), nameW), tx, y + 6, Ui.TEXT, false);
             g.fill(tx, y + 20, tx + 4, y + 24, sc);
-            g.text(font, font.plainSubstrByWidth(statusOf(n), nameW - 8), tx + 8, y + 18, sc, false);
+            g.text(font, Ui.fit(font, statusOf(n), nameW - 8), tx + 8, y + 18, sc, false);
             if (n.running() && n.line() > 0) {
                 // the line of code this worker is executing right now
                 ClientData.Doc rd = ClientData.DOCS.get(nid);
@@ -1592,8 +1592,8 @@ public class AdminScreen extends Screen {
         bx -= bw + 4;
         symButton(g, bx, by, bw, bh, 0, Ui.GREEN, true, ready && doc.name.startsWith("workers/"), "Run (Ctrl+Enter)", this::runSelected);
         bx += 0;
-        String title = sel == null ? "No worker selected" : (doc == null ? "Loading..." : doc.name + ".py");
-        String shown = bx - dockX - 56 < 36 ? "" : font.plainSubstrByWidth(title, bx - dockX - 56);
+        String title = sel == null ? "No worker selected" : (doc == null ? "Loading..." : (doc.name.contains("/") ? doc.name.substring(doc.name.indexOf('/') + 1) : doc.name) + ".py");
+        String shown = bx - dockX - 56 < 36 ? "" : Ui.fit(font, title, bx - dockX - 56);
         g.text(font, shown, dockX + 38, edY + 13, doc != null ? Ui.TEXT : Ui.DIM, false);
         if (doc != null && doc.editor.dirty) Ui.rrect(g, dockX + 38 + font.width(shown) + 5, edY + 14, 5, 5, 2, Ui.AMBER);
 
@@ -1619,7 +1619,7 @@ public class AdminScreen extends Screen {
         }
         int sy = ey + wh + 8;
         if (doc != null && !docsOpen && sel != null) {
-            g.text(font, editorFocused ? "Ln " + doc.editor.cursorRow() + ", Col " + doc.editor.cursorCol() : "Click to type", dockX + 12, sy, editorFocused ? Ui.FAINT : Ui.AMBER, false);
+            g.text(font, editorFocused ? "Ln " + doc.editor.cursorRow() + ", Col " + doc.editor.cursorCol() : "Click to type", dockX + 12, sy, editorFocused ? Ui.FAINT : Ui.DIM, false);
             String diag = doc.editor.diagnostic();
             String msg;
             int mc;
@@ -1636,11 +1636,14 @@ public class AdminScreen extends Screen {
         }
     }
 
-    private record DocRow(int kind, String text, ApiSpec.Api api, int color) {}
+    private record DocRow(int kind, String text, ApiSpec.Api api, int color, String desc) {
+        DocRow(int kind, String text, ApiSpec.Api api, int color) { this(kind, text, api, color, null); }
+        DocRow withDesc(String d) { return new DocRow(kind, text, api, color, d); }
+    }
 
     private List<DocRow> docRows(int width) {
         List<DocRow> rows = new ArrayList<>();
-        rows.add(new DocRow(0, "NPC API  (click an entry to insert it)", null, Ui.ACCENT));
+        rows.add(new DocRow(0, "MINECRAFT.PY API  (click an entry to insert it)", null, Ui.ACCENT));
         String lastCat = "";
         for (ApiSpec.Api a : ApiSpec.ALL) {
             if (!a.category.equals(lastCat)) {
@@ -1649,16 +1652,65 @@ public class AdminScreen extends Screen {
             }
             rows.add(new DocRow(2, "", a, 0));
         }
-        rows.add(new DocRow(0, "THE LANGUAGE", null, Ui.ACCENT));
+        rows.add(new DocRow(0, "MINECRAFT.PY NOTES", null, Ui.ACCENT));
         String[] tips = {
-                "Looks and feels like Python, but runs on Minecraft.py's own interpreter - no Python install needed.",
-                "Indentation makes blocks: if / elif / else, while, for x in range(n), def name(args), return, try / except, break, continue.",
-                "Values: int, float, str, bool, None, list [..], tuple (..), dict {..}. f-strings: f\"x = {x:.1f}\".",
                 "Failed actions raise NpcError. Catch it:  try: ... except NpcError as e: print(e)",
                 "Scripts run in slices (600 steps per tick), so even `while True:` never freezes the game.",
                 "Only unlocked chunks can be seen or worked in. Targets outside raise NpcError (\"that area is locked\").",
+                "Other scripts can be imported by name: import tools. Worker scripts live in their own folder.",
         };
         for (String t : tips) rows.add(new DocRow(3, t, null, Ui.TEXT));
+        rows.add(new DocRow(0, "PYTHON SYNTAX", null, Ui.PURPLE));
+        rows.add(new DocRow(3, "Minecraft.py looks and feels like Python but runs on its own interpreter - no Python install needed. These are the standard parts it supports.", null, Ui.DIM));
+        String[][] py = {
+                {"STATEMENTS", null},
+                {"if / elif / else", "Conditional branches. Indentation makes blocks."},
+                {"while cond:", "Loop while a condition holds. break and continue work."},
+                {"for x in iterable:", "Loop over a list, tuple, dict, string or range(n)."},
+                {"def name(a, b=1):", "Define a function; return gives a value. Supports keyword arguments."},
+                {"lambda x: x * 2", "A small anonymous function."},
+                {"try / except / finally", "Handle errors: except NpcError as e. raise throws one."},
+                {"import name / from name import x", "Load another script, or math / random."},
+                {"global x", "Assign to a variable of the outer scope inside a function."},
+                {"pass", "Do nothing (an empty block)."},
+                {"OPERATORS", null},
+                {"+ - * / // % **", "Arithmetic. / is true division, // floors, ** is power."},
+                {"== != < <= > >=", "Comparison; chains such as 0 < x < 10 work."},
+                {"and  or  not", "Boolean logic."},
+                {"in  not in  is  is not", "Membership and identity tests."},
+                {"x if cond else y", "Conditional expression."},
+                {"+=  -=  *=  /=", "Augmented assignment."},
+                {"VALUES", null},
+                {"int  float  str  bool  None", "Numbers, text (\"..\" or '..'), True / False, None."},
+                {"[1, 2]  (1, 2)  {\"a\": 1}", "list, tuple and dict literals; a[i], a[1:3] and a[-1] index and slice."},
+                {"f\"x = {x:.1f}\"", "f-strings with format specs."},
+                {"[x * 2 for x in a if x > 0]", "List comprehensions."},
+                {"a, b = b, a", "Tuple unpacking."},
+                {"BUILT-IN FUNCTIONS", null},
+                {"print  len  range  repr", "print(...) writes to the console."},
+                {"str  int  float  bool  list  tuple  dict", "Convert between types."},
+                {"abs  min  max  sum  round  pow  divmod", "Number helpers."},
+                {"sorted  reversed  enumerate  zip", "Work with sequences; sorted takes key= and reverse=."},
+                {"any  all  isinstance  type  ord  chr", "Checks and character codes."},
+                {"STRING METHODS", null},
+                {"upper lower title capitalize strip lstrip rstrip", "Change case and trim."},
+                {"split splitlines join replace format zfill", "Split, join and replace."},
+                {"startswith endswith find index count", "Search a string."},
+                {"isdigit isalpha ljust rjust center", "Test and pad."},
+                {"LIST METHODS", null},
+                {"append extend insert pop remove", "Add and remove items."},
+                {"index count sort reverse copy clear", "Search and reorder."},
+                {"DICT METHODS", null},
+                {"get keys values items", "Read a dict."},
+                {"pop update setdefault copy clear", "Change a dict."},
+                {"MODULES", null},
+                {"import math", "sqrt sin cos tan atan atan2 exp log log10 floor ceil hypot pow fabs, pi, e, inf."},
+                {"import random", "random randint uniform choice shuffle."},
+        };
+        for (String[] r : py) {
+            if (r[1] == null) rows.add(new DocRow(1, r[0], null, Ui.DIM));
+            else rows.add(new DocRow(5, r[0], null, 0).withDesc(r[1]));
+        }
         rows.add(new DocRow(0, "EXAMPLE", null, Ui.ACCENT));
         String[] code = {
                 "x, y, z = pos()",
@@ -1688,6 +1740,7 @@ public class AdminScreen extends Screen {
                 case 1 -> rh = 13;
                 case 2 -> rh = 13 + Ui.wrap(font, r.api().doc, inner - 8).size() * 10 + 6;
                 case 3 -> rh = Ui.wrap(font, r.text(), inner).size() * 10 + 4;
+                case 5 -> rh = 12 + Ui.wrap(font, r.desc(), inner - 8).size() * 10 + 4;
                 default -> rh = 10;
             }
             heights.add(rh);
@@ -1736,6 +1789,11 @@ public class AdminScreen extends Screen {
                         List<String> dl = Ui.wrap(font, a.doc, inner - 8);
                         for (int k = 0; k < dl.size(); k++) g.text(font, dl.get(k), x + pad + 4, cy + 13 + k * 10, Ui.DIM, false);
                         docHits.add(new DocHit(x + pad - 3, cy, inner + 6, rh - 2, a));
+                    }
+                    case 5 -> {
+                        g.text(font, font.plainSubstrByWidth(r.text(), inner), x + pad, cy + 2, 0xFF4EC9B0, false);
+                        List<String> dl = Ui.wrap(font, r.desc(), inner - 8);
+                        for (int k = 0; k < dl.size(); k++) g.text(font, dl.get(k), x + pad + 4, cy + 13 + k * 10, Ui.DIM, false);
                     }
                     case 3 -> {
                         List<String> wl = Ui.wrap(font, r.text(), inner);
