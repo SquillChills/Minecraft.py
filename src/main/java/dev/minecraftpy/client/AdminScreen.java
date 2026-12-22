@@ -106,7 +106,7 @@ public class AdminScreen extends Screen {
     /** Tells the window to deliver text input (SDL only sends characters while a text field is "capturing"). */
     @Override
     public boolean isInputCaptured() {
-        return filterFocused || (editorFocused && AdminState.followId < 0 && !docsOpen && currentDoc() != null);
+        return filterFocused || (editorFocused && !docsOpen && currentDoc() != null);
     }
 
     @Override
@@ -199,13 +199,13 @@ public class AdminScreen extends Screen {
         int key = event.key();
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen key={} focused={} doc={} docsOpen={} follow={} sel={}", key, editorFocused, doc != null, docsOpen, AdminState.followId, ClientData.selected);
-        if (filterFocused && AdminState.followId < 0) {
+        if (filterFocused) {
             if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) filterFocused = false;
             else if (key == InputConstants.KEY_BACKSPACE && !fileFilter.isEmpty()) { fileFilter = fileFilter.substring(0, fileFilter.length() - 1); filesScroll = 0; }
             return true;
         }
         if (key == InputConstants.KEY_F1) { docsOpen = !docsOpen; return true; }
-        if (AdminState.followId >= 0) {
+        if (AdminState.followId >= 0 && !editorFocused) {
             if (key == InputConstants.KEY_ESCAPE) AdminState.followId = -1;
             return true;
         }
@@ -251,7 +251,7 @@ public class AdminScreen extends Screen {
         }
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen char={} focused={} doc={} docsOpen={}", event.codepoint(), editorFocused, doc != null, docsOpen);
-        if (!editorFocused && doc != null && !docsOpen && dockOpen && AdminState.followId < 0 && mx >= dockX && my < conY) editorFocused = true;
+        if (!editorFocused && doc != null && !docsOpen && dockOpen && mx >= dockX && my < conY) editorFocused = true;
         if (editorFocused && doc != null && !docsOpen) return doc.editor.charTyped(event.codepoint());
         return super.charTyped(event);
     }
@@ -262,7 +262,6 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
-        if (AdminState.followId >= 0) return true;
         Doc doc = currentDoc();
         if (dockOpen && x >= dockX && y >= TOP_H) {
             if (y >= conY) { consoleScroll = Math.max(0, consoleScroll + (int) Math.signum(v) * 3); return true; }
@@ -273,13 +272,13 @@ public class AdminScreen extends Screen {
         if (rosterOpen && x < leftW && y >= filesY && filesOpen) { filesScroll = Math.max(0, filesScroll - (int) Math.signum(v)); return true; }
         if (rosterOpen && x < leftW && y >= TOP_H) { rosterScroll = Math.max(0, rosterScroll - (int) Math.signum(v)); return true; }
         if (inUi(x, y)) return true;
+        if (AdminState.followId >= 0) return true;
         AdminState.zoom = Math.clamp(AdminState.zoom * (float) Math.pow(0.88, v), 4f, 40f);
         return true;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (AdminState.followId >= 0) return true;
         if (event.isRightMouse()) {
             if (AdminState.followId < 0 && !inUi(event.x(), event.y())) { rotDrag = true; rotAccum = 0; return true; }
             return false;
@@ -454,7 +453,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public void tick() {
-        if (AdminState.followId >= 0 && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
+        if (AdminState.followId >= 0 && !editorFocused && !filterFocused && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
         syncHands();
         // keep the (spectator) player under the camera so the surrounding chunks stay loaded
         if (++tickCounter % 5 != 0) return;
@@ -518,10 +517,7 @@ public class AdminScreen extends Screen {
         if (AdminState.followId < 0) drawWorldOverlay(g);
         pickHover();
         drawHoverBox(g);
-        if (AdminState.followId >= 0) {
-            drawFollowBadge(g);
-            return;
-        }
+        if (AdminState.followId >= 0) drawFollowBadge(g);
         drawRoster(g);
         if (rosterOpen) drawFiles(g);
         if (!dockOpen) editorFocused = false;
