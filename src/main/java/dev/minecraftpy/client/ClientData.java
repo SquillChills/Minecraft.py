@@ -18,7 +18,7 @@ import java.util.Set;
 
 /** Client-side mirror of what the server tells the admin (NPC list, consoles, script names, unlocked chunks). */
 public final class ClientData {
-    public record NpcInfo(int id, String name, String script, boolean running, String inv, int line, String activity,
+    public record NpcInfo(int id, String name, String script, boolean running, String inv, int line, int last, String activity,
                           String err, int errLine, float hp, String say) {}
 
     /** An open script: one per NPC, kept (with unsaved edits) while the world is open. */
@@ -35,6 +35,8 @@ public final class ClientData {
     public static volatile List<NpcInfo> npcs = new ArrayList<>();
     public static final Map<Integer, Deque<String>> LOGS = new HashMap<>();
     public static final Map<Integer, Doc> DOCS = new HashMap<>();
+    /** Per worker: script line -> time it was last seen executing (drives the brief line flashes in the editor). */
+    public static final Map<Integer, Map<Integer, Long>> FLASH = new HashMap<>();
     public static final Set<Integer> REQUESTED = new HashSet<>();
     public static List<String> scripts = new ArrayList<>();
     public static int selected = -1;
@@ -95,9 +97,16 @@ public final class ClientData {
                 for (JsonElement e : o.getAsJsonArray("list")) {
                     JsonObject n = e.getAsJsonObject();
                     list.add(new NpcInfo(n.get("id").getAsInt(), n.get("name").getAsString(), n.get("script").getAsString(),
-                            n.get("running").getAsBoolean(), n.get("inv").getAsString(), n.get("line").getAsInt(),
+                            n.get("running").getAsBoolean(), n.get("inv").getAsString(), n.get("line").getAsInt(), n.has("last") ? n.get("last").getAsInt() : 0,
                             n.get("activity").getAsString(), n.get("err").getAsString(), n.get("errLine").getAsInt(),
                             n.get("hp").getAsFloat(), n.has("say") ? n.get("say").getAsString() : ""));
+                }
+                long now = System.currentTimeMillis();
+                for (JsonElement e : o.getAsJsonArray("list")) {
+                    JsonObject n = e.getAsJsonObject();
+                    if (!n.has("ran")) continue;
+                    Map<Integer, Long> fl = FLASH.computeIfAbsent(n.get("id").getAsInt(), k -> new HashMap<>());
+                    for (JsonElement l : n.getAsJsonArray("ran")) fl.put(l.getAsInt(), now);
                 }
                 npcs = list;
                 if (selectedInfo() == null) selected = -1;

@@ -98,6 +98,7 @@ public final class ScriptSession implements Interpreter.Host {
     public static void start(NpcEntity npc, String scriptName, MinecraftServer server) {
         stopFor(npc, "restarting");
         npc.clearError();
+        npc.resetLines();
         List<Ast.Stmt> program;
         try {
             program = Parser.parse(ScriptStore.read(scriptName));
@@ -298,7 +299,7 @@ public final class ScriptSession implements Interpreter.Host {
     }
 
     @Override
-    public void line(int l) { line = l; }
+    public void line(int l) { line = l; npc.markLine(l); }
 
     // ============================================================ JSON -> script values
 

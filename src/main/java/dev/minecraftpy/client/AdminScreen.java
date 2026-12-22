@@ -1289,7 +1289,9 @@ public class AdminScreen extends Screen {
             String a = "Loading script...";
             g.text(font, a, ex + (ew - font.width(a)) / 2, ey + wh / 2 - 4, Ui.DIM, false);
         } else {
-            int runLine = sel.running() ? sel.line() : 0;
+            boolean mine = doc.name.equals(sel.script());
+            int runLine = !mine ? 0 : (sel.running() ? sel.line() : sel.last());
+            doc.editor.flash = mine ? ClientData.FLASH.getOrDefault(sel.id(), java.util.Map.of()) : java.util.Map.of();
             int errLine = !sel.running() ? sel.errLine() : 0;
             doc.editor.render(g, font, ex + 2, ey + 2, ew - 4, wh - 4, editorFocused, runLine, errLine, sel.err());
             if (editorFocused) g.outline(ex, ey, ew, wh, Ui.alpha(Ui.ACCENT, 0xA0));

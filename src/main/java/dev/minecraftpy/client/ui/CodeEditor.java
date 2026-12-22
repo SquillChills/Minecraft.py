@@ -107,6 +107,9 @@ public final class CodeEditor {
 
     public String text() { return String.join("\n", lines); }
 
+    /** Recently executed lines (line -> millis), set by the screen before render. */
+    public java.util.Map<Integer, Long> flash = java.util.Map.of();
+
     public int lineCount() { return lines.size(); }
 
     /** Text of a line (1-based), or "" when out of range. */
@@ -434,6 +437,11 @@ public final class CodeEditor {
             String line = lines.get(r);
             int tx = codeX - scrollX + 4;
             if (r == row && !hasSel) g.fill(codeX, ly, codeX + codeW, ly + LH, 0x12FFFFFF);
+            Long fl = flash.get(r + 1);
+            if (fl != null) {
+                long age = System.currentTimeMillis() - fl;
+                if (age < 900) g.fill(codeX, ly, codeX + codeW, ly + LH, (int) (0x44 * (1 - age / 900.0)) << 24 | 0x38BDF8);
+            }
             if (r + 1 == runLine) {
                 g.fill(codeX, ly, codeX + codeW, ly + LH, 0x3338BDF8);
                 g.fill(codeX, ly, codeX + 2, ly + LH, Ui.ACCENT);

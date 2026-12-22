@@ -106,6 +106,20 @@ public class NpcEntity extends PathfinderMob {
 
     public void clearError() { errLine = 0; errMsg = ""; }
 
+    // lines the script has executed: the last one stays after the script stops, "ran" collects every line since the last UI sync
+    private volatile int lastLine;
+    private final Set<Integer> ran = ConcurrentHashMap.newKeySet();
+
+    public void markLine(int l) {
+        lastLine = l;
+        if (ran.size() < 300) ran.add(l);
+    }
+
+    public void resetLines() {
+        lastLine = 0;
+        ran.clear();
+    }
+
     public void cancelAction() {
         if (pending != null) {
             pending.action().cancel(this);
@@ -206,6 +220,10 @@ public class NpcEntity extends PathfinderMob {
         o.addProperty("running", s != null && ScriptSession.isRunning(this));
         o.addProperty("line", s != null ? s.currentLine() : 0);
         o.addProperty("activity", s != null ? s.activity() : "");
+        o.addProperty("last", lastLine);
+        com.google.gson.JsonArray ranArr = new com.google.gson.JsonArray();
+        for (Integer l : new java.util.ArrayList<>(ran)) { ranArr.add(l); ran.remove(l); }
+        o.add("ran", ranArr);
         o.addProperty("err", errMsg);
         o.addProperty("errLine", errLine);
         o.addProperty("hp", getHealth());

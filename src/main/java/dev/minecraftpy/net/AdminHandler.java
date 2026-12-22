@@ -311,7 +311,7 @@ public final class AdminHandler {
             JsonObject c = ChunkLock.message();
             for (ServerPlayer p : adminPlayers()) send(p, c);
         }
-        if (s.getTickCount() % 10 != 0) return;
+        if (s.getTickCount() % 5 != 0) return;
         JsonObject m = new JsonObject();
         m.addProperty("t", "npcs");
         JsonArray arr = new JsonArray();
