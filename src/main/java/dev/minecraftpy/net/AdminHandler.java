@@ -84,6 +84,7 @@ public final class AdminHandler {
                     m.addProperty("t", "script");
                     m.addProperty("id", o.get("id").getAsInt());
                     m.addProperty("name", name);
+                    if (ScriptStore.isWorkerScript(name) && !ScriptStore.exists(name)) { ScriptStore.write(name, ScriptStore.read(name)); sendScripts(p); }
                     m.addProperty("src", ScriptStore.read(name));
                     send(p, m);
                 }
@@ -174,6 +175,8 @@ public final class AdminHandler {
         int guard = 0;
         while (!w.noCollision(n) && guard++ < 24) n.setPos(x, n.getY() + 1, z);
         w.addFreshEntity(n);
+        try { ScriptStore.write(n.getScriptName(), ScriptStore.read(n.getScriptName())); } catch (IOException ignored) { }
+        for (ServerPlayer ap : adminPlayers()) sendScripts(ap);
         log(p, n.getId(), "Spawned " + name + ". Press 'Edit script' to program it.");
     }
 
