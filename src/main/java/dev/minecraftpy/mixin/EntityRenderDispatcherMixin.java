@@ -18,6 +18,9 @@ public abstract class EntityRenderDispatcherMixin {
                                     CallbackInfoReturnable<Boolean> cir) {
         if (AdminState.active && entity.getId() == AdminState.followId) { cir.setReturnValue(false); return; }
         if (AdminState.active && entity instanceof net.minecraft.client.player.LocalPlayer) { cir.setReturnValue(false); return; }
+        // workers are always drawn in admin view: the vanilla distance / frustum checks assume a camera at the player, and a worker
+        // nudged just past a chunk edge must not vanish
+        if (AdminState.active && entity instanceof dev.minecraftpy.entity.NpcEntity) { cir.setReturnValue(true); return; }
         if (AdminState.active && !ClientData.isUnlocked(entity.getX(), entity.getZ())) cir.setReturnValue(false);
     }
 }
