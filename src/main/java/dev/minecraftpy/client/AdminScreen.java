@@ -62,6 +62,7 @@ public class AdminScreen extends Screen {
     private boolean consoleOpen = true;
     private boolean filesOpen = true;
     private float filesAnim = 1f, conAnim = 1f, leftAnim = 1f, dockAnim = 1f;
+    private boolean workersOpen = true;
     private boolean leftVis() { return leftAnim >= 0.5f; }
     private boolean dockVis() { return dockAnim >= 0.5f; }
     private long animNanos = System.nanoTime();
@@ -373,8 +374,8 @@ public class AdminScreen extends Screen {
         Doc doc = currentDoc();
         if (rotDrag) {
             rotAccum += dx; // every 70 px of horizontal drag turns the camera one 90 degree step (like Q / E)
-            while (rotAccum >= 70) { AdminState.targetYaw -= 90f; rotAccum -= 70; }
-            while (rotAccum <= -70) { AdminState.targetYaw += 90f; rotAccum += 70; }
+            while (rotAccum >= 70) { AdminState.targetYaw += 90f; rotAccum -= 70; }
+            while (rotAccum <= -70) { AdminState.targetYaw -= 90f; rotAccum += 70; }
             return true;
         }
         if (resizeF) { filesHPref = (int) (height - M - event.y() - 3); return true; }
@@ -411,7 +412,7 @@ public class AdminScreen extends Screen {
     private void drawGrips(GuiGraphicsExtractor g) {
         boolean hw = resizeW || Ui.in(mx, my, dockX - M, M, M, height - M * 2);
         boolean hh = resizeH || Ui.in(mx, my, dockX, conY - 6, dockW, 6);
-        Ui.rrect(g, dockX - 5, edY + edH / 2 - 14, 3, 28, 1, hw ? Ui.ACCENT : 0x55FFFFFF);
+        Ui.rrect(g, dockX - 5, height / 2 - 14, 3, 28, 1, hw ? Ui.ACCENT : 0x55FFFFFF);
         if (consoleOpen && conAnim > 0.99f) Ui.rrect(g, dockX + dockW / 2 - 14, conY - 5, 28, 3, 1, hh ? Ui.ACCENT : 0x55FFFFFF);
     }
 
@@ -581,7 +582,7 @@ public class AdminScreen extends Screen {
         boolean wHead = false;
         for (String s : ClientData.scripts) if (s.startsWith("workers/") && (q.isEmpty() || s.toLowerCase().contains(q))) {
             if (!wHead) { list.add("workers/"); wHead = true; }
-            list.add(s);
+            if (workersOpen || !q.isEmpty()) list.add(s);
         }
         for (String s : ClientData.scripts) if (!s.startsWith("workers/") && (q.isEmpty() || s.toLowerCase().contains(q))) list.add(s);
         int cap = Math.max(1, (bottom - top) / rh);
@@ -591,7 +592,14 @@ public class AdminScreen extends Screen {
         int y = top;
         for (int i = filesScroll; i < Math.min(list.size(), filesScroll + cap); i++, y += rh) {
             String name = list.get(i);
-            if (name.equals("workers/")) { g.text(font, "\u25BE workers", cx + 10, y + 4, Ui.FAINT, false); continue; }
+            if (name.equals("workers/")) {
+                boolean hh2 = Ui.in(mx, my, cx + 4, y, cw - 8, rh - 1) && my < bottom;
+                if (hh2) Ui.rrect(g, cx + 4, y, cw - 8, rh - 1, 4, 0xFF1E1E26);
+                g.text(font, (workersOpen ? "v " : "> ") + "workers", cx + 10, y + 4, hh2 ? Ui.TEXT : Ui.DIM, false);
+                if (hh2 && tip == null) tip = workersOpen ? "Collapse folder" : "Expand folder";
+                if (y + rh <= bottom) btns.add(new Btn(cx + 4, y, cw - 8, rh - 1, () -> workersOpen = !workersOpen));
+                continue;
+            }
             boolean wf = name.startsWith("workers/");
             String label = wf ? name.substring(8) : name;
             boolean active = cur != null && cur.name.equals(name);
@@ -998,13 +1006,6 @@ public class AdminScreen extends Screen {
                 hits.add(new Hit(n.getId(), x1, y1, x2, y2));
                 NpcInfo info = null;
                 for (NpcInfo i : ClientData.npcs) if (i.id() == n.getId()) info = i;
-                int col = sel ? Ui.ACCENT : 0x00000000;
-                // corner brackets instead of a full box
-                int cl = Math.max(3, Math.min(6, hh / 4));
-                g.fill(x1, y1, x1 + cl, y1 + 1, col); g.fill(x1, y1, x1 + 1, y1 + cl, col);
-                g.fill(x2 - cl, y1, x2, y1 + 1, col); g.fill(x2 - 1, y1, x2, y1 + cl, col);
-                g.fill(x1, y2 - 1, x1 + cl, y2, col); g.fill(x1, y2 - cl, x1 + 1, y2, col);
-                g.fill(x2 - cl, y2 - 1, x2, y2, col); g.fill(x2 - 1, y2 - cl, x2, y2, col);
                 if (info != null) {
                     String nm = info.name();
                     int cw = font.width(nm) + 22;

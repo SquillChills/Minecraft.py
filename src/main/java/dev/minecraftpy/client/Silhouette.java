@@ -31,6 +31,8 @@ public final class Silhouette {
     private static final int FULL_BRIGHT = 0xF000F0;
 
     private static RenderPipeline pipeline;
+    private static RenderPipeline realPipeline;
+    private static final Map<Identifier, RenderType> REAL_TYPES = new ConcurrentHashMap<>();
     private static boolean failed;
     private static final Map<Identifier, RenderType> TYPES = new ConcurrentHashMap<>();
 
@@ -39,7 +41,7 @@ public final class Silhouette {
     /** Pipeline = vanilla translucent entity pipeline, but passing only where the normal test would fail. */
     private static RenderPipeline pipeline() {
         if (pipeline != null) return pipeline;
-        RenderPipeline base = RenderPipelines.entity(
+        RenderPipeline base = realPipeline = RenderPipelines.entity(
                 new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT_CULL, null));
         DepthStencilState d = base.getDepthStencilState();
         CompareOp inv = switch (d.depthTest()) {
@@ -83,6 +85,22 @@ public final class Silhouette {
         });
     }
 
+    /** The NPC's normal model type, owned by us so it is always batched after (drawn over) the silhouette type. */
+    private static RenderType realTypeFor(Identifier texture) {
+        return REAL_TYPES.computeIfAbsent(texture, t -> {
+            try {
+                pipeline();
+                RenderSetup setup = RenderSetup.nonOitBuilder(realPipeline).withTexture("Sampler0", t)
+                        .useLightmap().useOverlay().createRenderSetup();
+                Method create = RenderType.class.getDeclaredMethod("create", String.class, RenderSetup.class);
+                create.setAccessible(true);
+                return (RenderType) create.invoke(null, "minecraft_py_npc", setup);
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
     /**
      * Wraps a collector so that every submission of {@code body} is followed by a silhouette copy using {@code texture}.
      * Everything else is forwarded untouched.
@@ -91,6 +109,7 @@ public final class Silhouette {
         if (failed || !AdminState.active) return inner;
         try {
             RenderType ghost = typeFor(texture);
+            RenderType real = realTypeFor(texture);
             return (SubmitNodeCollector) Proxy.newProxyInstance(Silhouette.class.getClassLoader(),
                     new Class<?>[]{SubmitNodeCollector.class}, (proxy, m, args) -> {
                         if (m.getName().equals("submitModel") && args != null && args.length == 9 && args[0] == body) {
@@ -101,6 +120,9 @@ public final class Silhouette {
                             a[6] = TINT;
                             a[8] = 0; // no outline
                             invoke(inner, m, a, proxy);
+                            Object[] r = args.clone();
+                            r[3] = real;
+                            return invoke(inner, m, r, proxy);
                         }
                         return invoke(inner, m, args, proxy);
                     });
