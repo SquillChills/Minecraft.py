@@ -166,6 +166,9 @@ public class NpcEntity extends PathfinderMob {
             cancelAction();
             teleportTo(back.x, back.y, back.z);
         }
+        // the renderer shows the crouch pose only for Pose.CROUCHING, which mobs never get on their own
+        if (isShiftKeyDown() && getPose() == net.minecraft.world.entity.Pose.STANDING) setPose(net.minecraft.world.entity.Pose.CROUCHING);
+        else if (!isShiftKeyDown() && getPose() == net.minecraft.world.entity.Pose.CROUCHING) setPose(net.minecraft.world.entity.Pose.STANDING);
         ScriptSession.tickFor(this);
     }
 
