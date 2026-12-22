@@ -828,20 +828,39 @@ public class AdminScreen extends Screen {
         hover = new HoverInfo(l, box);
     }
 
-    /** One physical-pixel-wide anti-aliased line (Xiaolin Wu). Coordinates are physical pixels (GUI scale already applied). */
+    /**
+     * One physical-pixel-wide anti-aliased line (Xiaolin Wu, with proper end-point coverage so corners where lines meet
+     * stay clean). Coordinates are physical pixels (GUI scale already applied).
+     */
     private static void aaLine(GuiGraphicsExtractor g, double x1, double y1, double x2, double y2) {
         boolean steep = Math.abs(y2 - y1) > Math.abs(x2 - x1);
         if (steep) { double t = x1; x1 = y1; y1 = t; t = x2; x2 = y2; y2 = t; }
         if (x1 > x2) { double t = x1; x1 = x2; x2 = t; t = y1; y1 = y2; y2 = t; }
-        double grad = x2 == x1 ? 0 : (y2 - y1) / (x2 - x1);
-        for (int x = (int) Math.floor(x1); x <= (int) Math.ceil(x2); x++) {
-            double yy = y1 + grad * (x - x1);
-            int yi = (int) Math.floor(yy);
-            double f = yy - yi;
-            aaPlot(g, steep, x, yi, 1 - f);
-            aaPlot(g, steep, x, yi + 1, f);
+        double dx = x2 - x1, dy = y2 - y1;
+        double grad = dx < 1e-9 ? 1.0 : dy / dx;
+        // first end point
+        double xend = Math.round(x1), yend = y1 + grad * (xend - x1);
+        double xgap = 1 - frac(x1 + 0.5);
+        int xp1 = (int) xend, yp1 = (int) Math.floor(yend);
+        aaPlot(g, steep, xp1, yp1, (1 - frac(yend)) * xgap);
+        aaPlot(g, steep, xp1, yp1 + 1, frac(yend) * xgap);
+        double inter = yend + grad;
+        // second end point
+        xend = Math.round(x2);
+        yend = y2 + grad * (xend - x2);
+        xgap = frac(x2 + 0.5);
+        int xp2 = (int) xend, yp2 = (int) Math.floor(yend);
+        aaPlot(g, steep, xp2, yp2, (1 - frac(yend)) * xgap);
+        aaPlot(g, steep, xp2, yp2 + 1, frac(yend) * xgap);
+        for (int x = xp1 + 1; x < xp2; x++) {
+            int yi = (int) Math.floor(inter);
+            aaPlot(g, steep, x, yi, 1 - frac(inter));
+            aaPlot(g, steep, x, yi + 1, frac(inter));
+            inter += grad;
         }
     }
+
+    private static double frac(double v) { return v - Math.floor(v); }
 
     private static void aaPlot(GuiGraphicsExtractor g, boolean steep, int x, int y, double cover) {
         int a = (int) Math.round(cover * 255);
@@ -864,6 +883,7 @@ public class AdminScreen extends Screen {
         }
         g.pose().pushMatrix();
         g.pose().scale((float) (1.0 / s), (float) (1.0 / s)); // draw in real screen pixels instead of chunky GUI pixels
+        boolean[][] drawn = new boolean[8][8];
         for (int axis = 0; axis < 3; axis++) {
             int bit = 1 << axis;
             int want = f[axis] < 0 ? bit : 0; // the face turned towards the camera
@@ -871,7 +891,8 @@ public class AdminScreen extends Screen {
                 if ((i & bit) != want) continue;
                 for (int k = 0; k < 3; k++) {
                     int j = i ^ (1 << k);
-                    if (k == axis || j < i) continue;
+                    if (k == axis || j < i || drawn[i][j]) continue;
+                    drawn[i][j] = true;
                     aaLine(g, c[i][0], c[i][1], c[j][0], c[j][1]);
                 }
             }
