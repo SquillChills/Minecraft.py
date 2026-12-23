@@ -45,6 +45,7 @@ public class MinecraftPyMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             AdminHandler.server = server;
             ScriptStore.init(server);
+            dev.minecraftpy.script.ShareStore.load(server);
             if (DevWorld.pendingNew) DevWorld.mark(server);
             DevWorld.pendingNew = false;
             ChunkLock.load(server);
@@ -58,9 +59,11 @@ public class MinecraftPyMod implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ScriptSession.stopAll();
+            dev.minecraftpy.script.ShareStore.unload();
             ChunkLock.unload();
         });
         ServerTickEvents.END_SERVER_TICK.register(AdminHandler::tick);
+        ServerTickEvents.END_SERVER_TICK.register(dev.minecraftpy.script.ShareStore::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> AdminHandler.onDisconnect(handler.getPlayer()));
     }
 }

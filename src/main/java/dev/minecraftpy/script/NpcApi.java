@@ -57,7 +57,12 @@ public final class NpcApi {
     }
 
     /** One item id, or - when the query has a "*" - every item whose id contains the rest of the query (same rule as blocks()). */
-    private static List<Item> items(String query) {
+    private static NpcEntity worker(String name) {
+        for (NpcEntity w : NpcEntity.REGISTRY) if (!w.isRemoved() && w.getNpcName().equalsIgnoreCase(name)) return w;
+        throw new ApiException("no worker named '" + name + "'");
+    }
+
+    static List<Item> items(String query) {
         if (!query.contains("*")) return List.of(item(query));
         String needle = query.replace("*", "");
         List<Item> out = new ArrayList<>();
@@ -88,6 +93,12 @@ public final class NpcApi {
             case "jump" -> new Actions.Jump();
             case "pillar" -> new Actions.Pillar(item(s(a, "item")), has(a, "amount") ? i(a, "amount") : 1);
             case "attack" -> new Actions.Attack(i(a, "target"));
+            case "till" -> { BlockPos p = pos(a); yield new Farm.Do(8, (n, w) -> Farm.till(n, w, p)); }
+            case "plant" -> { BlockPos p = pos(a); String sd = s(a, "seed"); yield new Farm.Do(8, (n, w) -> Farm.plant(n, w, p, sd)); }
+            case "harvest" -> { BlockPos p = pos(a); yield new Farm.Do(8, (n, w) -> Farm.harvest(n, w, p)); }
+            case "use" -> { BlockPos p = pos(a); yield new Farm.Do(6, (n, w) -> Farm.use(n, w, p)); }
+            case "interact" -> { BlockPos p = pos(a); yield new Farm.Do(6, (n, w) -> Farm.interact(n, w, p)); }
+            case "smelt" -> new Farm.Smelt(s(a, "item"), has(a, "count") ? Math.max(1, Math.min(64, i(a, "count"))) : 1);
             case "wait" -> new Actions.Wait(i(a, "ticks"));
             case "craft" -> new Crafting.Craft(items(s(a, "item")), s(a, "item"), has(a, "times") ? i(a, "times") : 1);
             default -> null;
@@ -169,6 +180,90 @@ public final class NpcApi {
                 po.addProperty("y", pl.blockPosition().getY());
                 po.addProperty("z", pl.blockPosition().getZ());
                 return po;
+            }
+            case "fuel":
+                return Farm.fuel(npc, world, has(a, "item") ? s(a, "item") : null, has(a, "count") ? Math.max(1, i(a, "count")) : 64);
+            case "drop": {
+                String q = s(a, "item");
+                int want = has(a, "count") ? Math.max(1, i(a, "count")) : Integer.MAX_VALUE;
+                int dropped = 0;
+                outer:
+                for (Item cand : items(q)) {
+                    for (int k = 0; k < npc.inventory.getContainerSize(); k++) {
+                        net.minecraft.world.item.ItemStack st = npc.inventory.getItem(k);
+                        if (st.isEmpty() || !st.is(cand)) continue;
+                        int m = Math.min(st.getCount(), want - dropped);
+                        npc.spawnAtLocation(world, st.copyWithCount(m));
+                        st.shrink(m);
+                        dropped += m;
+                        if (dropped >= want) break outer;
+                    }
+                    if (dropped > 0) break; // one kind of item per call
+                }
+                npc.inventory.setChanged();
+                if (dropped == 0) throw new ApiException("you do not carry " + q);
+                return new JsonPrimitive(dropped);
+            }
+            case "pickup": {
+                double r = has(a, "radius") ? Math.max(1, Math.min(6, a.get("radius").getAsDouble())) : 3.0;
+                Map<String, Integer> got = new java.util.TreeMap<>();
+                for (net.minecraft.world.entity.item.ItemEntity ie : world.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                        npc.getBoundingBox().inflate(r), e -> !e.isRemoved() && e.distanceTo(npc) <= r && ChunkLock.isUnlocked(e.getX(), e.getZ()))) {
+                    net.minecraft.world.item.ItemStack st = ie.getItem();
+                    int before = st.getCount();
+                    int ins = Actions.insert(npc.inventory, st.copy());
+                    if (ins <= 0) continue;
+                    got.merge(BuiltInRegistries.ITEM.getKey(st.getItem()).toString(), ins, Integer::sum);
+                    if (ins >= before) ie.discard(); else st.shrink(ins);
+                }
+                JsonObject po = new JsonObject();
+                got.forEach(po::addProperty);
+                return po;
+            }
+            case "workers": {
+                JsonArray arr = new JsonArray();
+                for (NpcEntity w : NpcEntity.REGISTRY) {
+                    if (w == npc || w.isRemoved()) continue;
+                    JsonObject o = new JsonObject();
+                    o.addProperty("name", w.getNpcName());
+                    o.addProperty("x", w.getBlockX());
+                    o.addProperty("y", w.getBlockY());
+                    o.addProperty("z", w.getBlockZ());
+                    ScriptSession ss = ScriptSession.of(w);
+                    o.addProperty("status", !ScriptSession.isRunning(w) ? "idle" : (ss != null && !ss.activity().isEmpty() ? "waiting" : "running"));
+                    arr.add(o);
+                }
+                return arr;
+            }
+            case "send": {
+                NpcEntity t = worker(s(a, "worker"));
+                if (t.inbox.size() >= 256) throw new ApiException(t.getNpcName() + "'s inbox is full");
+                t.inbox.add(new String[]{npc.getNpcName(), s(a, "msg")});
+                return JsonNull.INSTANCE;
+            }
+            case "recv": {
+                String[] m = npc.inbox.poll();
+                if (m == null) return JsonNull.INSTANCE;
+                JsonObject ro = new JsonObject();
+                ro.addProperty("from", m[0]);
+                ro.addProperty("msg", m[1]);
+                return ro;
+            }
+            case "run": {
+                NpcEntity t = worker(s(a, "worker"));
+                if (t == npc) throw new ApiException("a worker cannot run its own script - use a loop instead");
+                String own = ScriptStore.WORKER_DIR + t.getNpcName().toLowerCase();
+                String sn = has(a, "script") ? s(a, "script") : own;
+                if (!ScriptStore.validName(sn) || !ScriptStore.exists(sn)) throw new ApiException("no script named '" + sn + "'");
+                if (ScriptStore.isWorkerScript(sn) && !sn.equals(own)) throw new ApiException("'" + sn + "' belongs to another worker");
+                if (sn.equals(own)) t.setScriptName(sn);
+                ScriptSession.start(t, sn, world.getServer());
+                return JsonNull.INSTANCE;
+            }
+            case "stop": {
+                NpcEntity t = worker(s(a, "worker"));
+                ScriptSession.stopFor(t, "stopped by " + npc.getNpcName());
+                return JsonNull.INSTANCE;
             }
             case "hunger": {
                 if (!has(a, "target")) return new JsonPrimitive(npc.getFoodLevel());

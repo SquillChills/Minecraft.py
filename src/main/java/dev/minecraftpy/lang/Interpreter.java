@@ -18,6 +18,8 @@ public final class Interpreter {
         default void line(int l) { }
         /** Source of a user module for "import name" (reference scripts), or null if there is none. */
         default String loadModule(String name) { return null; }
+        /** Extra root variables visible to the script (e.g. the shared dict). */
+        default Map<String, Object> globals() { return Map.of(); }
     }
 
     public static final class Stopped extends RuntimeException {
@@ -104,6 +106,7 @@ public final class Interpreter {
         root.vars.put("East", "east");
         root.vars.put("South", "south");
         root.vars.put("West", "west");
+        root.vars.putAll(host.globals());
         installBuiltins();
     }
 

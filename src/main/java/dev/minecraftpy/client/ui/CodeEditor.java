@@ -629,7 +629,7 @@ public final class CodeEditor {
         if (pidx >= api.params.size()) return false;
         String pn = api.params.get(pidx).name();
         boolean blocks = pn.equals("block");
-        if (!blocks && !pn.equals("item")) return false;
+        if (!blocks && !pn.equals("item") && !pn.equals("seed")) return false;
         String typed = line.substring(q + 1, col).replace("*", "").toLowerCase();
         if (typed.startsWith("minecraft:")) typed = typed.substring(10);
         if (typed.isEmpty() && !force) { closeCompletion(); return true; }

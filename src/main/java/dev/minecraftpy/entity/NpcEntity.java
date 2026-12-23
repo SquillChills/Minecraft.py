@@ -88,6 +88,9 @@ public class NpcEntity extends PathfinderMob {
         return null;
     }
 
+    /** Messages from other workers (send / recv): {sender, text}. Not saved. */
+    public final java.util.ArrayDeque<String[]> inbox = new java.util.ArrayDeque<>();
+
     public final SimpleContainer inventory = new SimpleContainer(36);
     private String scriptName = "";
 

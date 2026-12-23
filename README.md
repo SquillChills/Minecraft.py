@@ -177,6 +177,18 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{id, type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
 | `attack(target)` | Hit an entity once with the equipped item (`equip(...)` a weapon first). `target` is a dict from `entities()` or its `id`; it must be within 3 blocks and in line of sight. Takes half a second and returns the target's health afterwards (`0` if it died). |
 | `health(target?)` | Health of the worker (no argument), of the player with `health("player")`, or of an entity (dict from `entities()` or its `id`). `0` if gone or dead. |
+| `till(x, y, z)` | Turn dirt, grass or a path block into farmland. Needs a hoe equipped (`equip("*_hoe")`). |
+| `plant(x, y, z, seed)` | Plant a seed, crop or sapling from the inventory on the soil block at `(x, y, z)`. |
+| `harvest(x, y, z)` | Harvest the fully grown crop on that soil block (or the crop itself). Raises `NpcError` while still growing. Drops fall to the ground; use `pickup()`. Returns `{item: count}`. |
+| `use(x, y, z)` | Use the equipped item on a block: bone meal, flint and steel, buckets, placing blocks... |
+| `interact(x, y, z)` | Right-click a block with an empty hand: doors, trapdoors, gates, buttons, levers. |
+| `drop(item, count=None)` | Drop items on the ground (everything of that item if `count` is omitted). Returns how many. |
+| `pickup(radius=3)` | Pick up items on the ground within `radius` (max 6). **Mined blocks and kills no longer go straight into the inventory.** Returns `{item: count}`. |
+| `fuel(item=None, count=None)` | Load fuel into the furnace within 6 blocks. Returns how many items were loaded. |
+| `smelt(item, count=1)` | Load items into the furnace within reach and wait for them to smelt; results go into the inventory. Needs `fuel()` first. Returns `{item: count made}`. |
+| `workers()` | The other workers as `[{name, x, y, z, status}, ...]` (`status` is `"idle"`, `"running"` or `"waiting"`). |
+| `send(worker, msg)` / `recv()` | A message queue: `send("Bob", "ready")`; `recv()` returns `(sender, text)` or `None`. |
+| `run(worker, script=None)` / `stop(worker)` | Start (its own script by default) or stop another worker's script. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 
 ### Utility
@@ -185,6 +197,10 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 |---|---|
 | `say(msg)` | Show a message in the console (and as a speech bubble above the worker). |
 | `wait(seconds=1)` | Pause the script. |
+
+### Shared storage
+
+`share` is a dict visible to every script in the world and saved with it (`share.json` in the world's `minecraft_py` folder), e.g. `share["wood"] = share.get("wood", 0) + 5`. Values must be numbers, text, booleans, `None`, lists or dicts.
 
 ## Developer worlds and chunk locking
 

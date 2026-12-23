@@ -17,6 +17,7 @@ for i in range(1, LENGTH + 1):
     try:
         mine(x + i, y, z)         # feet level
         mine(x + i, y + 1, z)     # head level
+        pickup()                  # mined blocks drop on the ground
         goto(x + i, y, z)         # step into the gap
     except NpcError as e:
         print("tunnel stopped:", e)
@@ -27,6 +28,7 @@ for (ox, oy, oz) in blocks("*_ore", radius=16):
     try:
         goto(ox, oy, oz)  # paths up to the ore
         got = mine(ox, oy, oz)
+        pickup()
         if got:
             print("mined", got, "at", (ox, oy, oz))
     except NpcError as e:

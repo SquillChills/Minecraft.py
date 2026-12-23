@@ -9,6 +9,7 @@ while True:
     try:
         goto(lx, ly, lz)
         mine(lx, ly, lz)
+        pickup()                  # drops stay on the ground until picked up
     except NpcError as e:
         print("can't reach log:", e)
     if block_at(lx, ly, lz).endswith("_log"):

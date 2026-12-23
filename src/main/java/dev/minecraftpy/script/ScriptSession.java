@@ -263,6 +263,9 @@ public final class ScriptSession implements Interpreter.Host {
     public String loadModule(String name) { return ScriptStore.importSource(name); }
 
     @Override
+    public Map<String, Object> globals() { return Map.of("share", ShareStore.DATA); }
+
+    @Override
     public Object callApi(String name, List<Object> args, Map<String, Object> kw, int callLine) {
         // (see stopOnError: when off, failed actions are reported in the console and return None instead of raising)
         ApiSpec.Api api = ApiSpec.get(name);
@@ -337,6 +340,30 @@ public final class ScriptSession implements Interpreter.Host {
                     l.add(tuple(t.get(0).getAsLong(), t.get(1).getAsLong(), t.get(2).getAsLong()));
                 }
                 return l;
+            }
+            case "harvest", "pickup", "smelt" -> {
+                Map<Object, Object> m = new LinkedHashMap<>();
+                for (var en : e.getAsJsonObject().entrySet()) m.put(en.getKey(), en.getValue().getAsLong());
+                return m;
+            }
+            case "drop", "fuel" -> {
+                return e.getAsLong();
+            }
+            case "workers" -> {
+                List<Object> l = new ArrayList<>();
+                for (JsonElement p : (JsonArray) e) {
+                    JsonObject o = p.getAsJsonObject();
+                    Map<Object, Object> m = new LinkedHashMap<>();
+                    m.put("name", o.get("name").getAsString());
+                    for (String k : new String[]{"x", "y", "z"}) m.put(k, o.get(k).getAsLong());
+                    m.put("status", o.get("status").getAsString());
+                    l.add(m);
+                }
+                return l;
+            }
+            case "recv" -> {
+                JsonObject o = e.getAsJsonObject();
+                return tuple(o.get("from").getAsString(), o.get("msg").getAsString());
             }
             case "sneak" -> {
                 return e.getAsBoolean();

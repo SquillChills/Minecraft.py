@@ -171,6 +171,15 @@ public final class ApiSpec {
         api("Senses", "player_pos", "", "tuple", false, "The block position (x, y, z) of the player (the server admin) closest to the worker. Raises NpcError if no player is online.");
         api("Senses", "hunger", "target:p?", "int", false, "Food level from 0 (starving) to 20 (full) of this worker, or of the player with hunger(\"player\") (or a player entity from entities()). The worker's drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
         api("Work", "eat", "item:s?", "int", false, "Eat one food item from the inventory (item may contain * like blocks(); omit to eat the first food found). Returns the new food level.");
+        api("Work", "till", "x:n, y:n, z:n", "None", true, "Turn the dirt, grass or path block at (x, y, z) into farmland (coarse dirt becomes dirt). Needs a hoe equipped - equip(\"*_hoe\").");
+        api("Work", "plant", "x:n, y:n, z:n, seed:s", "None", true, "Plant a seed, crop or sapling from the inventory on the block at (x, y, z) - the soil, e.g. tilled farmland. seed may contain *.");
+        api("Work", "harvest", "x:n, y:n, z:n", "dict", true, "Harvest the fully grown crop on the soil block at (x, y, z) (or the crop block itself). The drops fall to the ground: pickup() collects them. Raises NpcError while it is still growing.");
+        api("Work", "use", "x:n, y:n, z:n", "None", true, "Use the equipped item on the block at (x, y, z): bone meal, flint and steel, buckets, placing a block, ...");
+        api("Work", "interact", "x:n, y:n, z:n", "None", true, "Right-click the block at (x, y, z) with an empty hand: open doors, trapdoors and gates, press buttons, flip levers.");
+        api("Work", "drop", "item:s, count:n?", "int", false, "Drop items from the inventory onto the ground (everything of that item if count is omitted). Returns how many were dropped.");
+        api("Work", "pickup", "radius:n?", "dict", false, "Pick up items lying on the ground within radius blocks (default 3, max 6). Mined blocks and kills no longer go straight into the inventory. Returns {item: count}.");
+        api("Work", "fuel", "item:s?, count:n?", "int", false, "Put fuel (coal, wood, ... item may contain *; omit for any fuel you carry) into the furnace within reach. Returns how many items were loaded.");
+        api("Work", "smelt", "item:s, count:n?", "dict", true, "Load count items (default 1) into the furnace within reach and wait until they are smelted; the results go into the inventory. The furnace needs fuel(). Returns {item: count made}.");
         api("Work", "equip", "item:s", "None", false,
                 "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like blocks(): equip(\"*_pickaxe\").");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
@@ -179,6 +188,11 @@ public final class ApiSpec {
         api("Senses", "health", "target:p?", "float", false, "Health of this worker (no argument), of the player with health(\"player\"), or of an entity (a dict from entities(), or its id). 20.0 is full; 0 if the entity is gone or dead.");
         api("Utility", "say", "msg", "None", false, "Show a message in the console.");
         api("Utility", "wait", "seconds:n?", "None", true, "Pause the script for some seconds (default 1).");
+        api("Multi-worker", "workers", "", "list", false, "The other workers as a list of dicts {name, x, y, z, status}; status is \"idle\", \"running\" or \"waiting\".");
+        api("Multi-worker", "send", "worker:s, msg", "None", false, "Send a message (text; other values are converted) to another worker's inbox by name.");
+        api("Multi-worker", "recv", "", "tuple", false, "Take the oldest message from this worker's inbox as (sender, text), or None if there is none.");
+        api("Multi-worker", "run", "worker:s, script:s?", "None", false, "Start a script on another worker (its own script by default, or any non-worker script such as \"examples/miner\"). Restarts it if it is already running.");
+        api("Multi-worker", "stop", "worker:s", "None", false, "Stop another worker's running script.");
     }
 
     public static boolean has(String name) { return BY_NAME.containsKey(name); }

@@ -342,8 +342,7 @@ public final class Actions {
             Map<String, Integer> got = new TreeMap<>();
             for (ItemStack drop : drops) {
                 got.merge(BuiltInRegistries.ITEM.getKey(drop.getItem()).toString(), drop.getCount(), Integer::sum);
-                int inserted = insert(n.inventory, drop);
-                if (inserted < drop.getCount()) n.spawnAtLocation(w, drop.copyWithCount(drop.getCount() - inserted));
+                Block.popResource(w, pos, drop); // drops stay in the world until the worker pickup()s
             }
             JsonObject o = new JsonObject();
             got.forEach(o::addProperty);
@@ -472,25 +471,10 @@ public final class Actions {
             n.lookAt(le, 360f, 360f);
             n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
             n.doHurtTarget((net.minecraft.server.level.ServerLevel) n.level(), le);
-            collectDrops(n);
-        }
-
-        /** Death loot goes straight into the worker's inventory, like mined blocks. */
-        private void collectDrops(NpcEntity n) {
-            if (target.isAlive()) return;
-            for (net.minecraft.world.entity.item.ItemEntity ie : n.level().getEntitiesOfClass(
-                    net.minecraft.world.entity.item.ItemEntity.class, target.getBoundingBox().inflate(1.5),
-                    i -> !i.isRemoved() && i.getAge() <= 20)) {
-                ItemStack st = ie.getItem();
-                int inserted = insert(n.inventory, st.copy());
-                if (inserted >= st.getCount()) ie.discard();
-                else st.shrink(inserted);
-            }
         }
 
         @Override
         protected void run(NpcEntity n) {
-            if (ticks == 2) collectDrops(n);
             if (++ticks >= 10) succeed(new com.google.gson.JsonPrimitive(target.isAlive() ? (double) target.getHealth() : 0.0));
         }
     }

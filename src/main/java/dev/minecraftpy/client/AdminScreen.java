@@ -1637,13 +1637,11 @@ public class AdminScreen extends Screen {
     private List<DocRow> docRows(int width) {
         List<DocRow> rows = new ArrayList<>();
         rows.add(new DocRow(0, "MINECRAFT.PY API", null, Ui.ACCENT));
-        String lastCat = "";
-        for (ApiSpec.Api a : ApiSpec.ALL) {
-            if (!a.category.equals(lastCat)) {
-                lastCat = a.category;
-                rows.add(new DocRow(1, a.category.toUpperCase(), null, Ui.DIM));
-            }
-            rows.add(new DocRow(2, "", a, 0));
+        java.util.Map<String, List<ApiSpec.Api>> byCat = new java.util.LinkedHashMap<>();
+        for (ApiSpec.Api a : ApiSpec.ALL) byCat.computeIfAbsent(a.category, k -> new ArrayList<>()).add(a);
+        for (var ce : byCat.entrySet()) {
+            rows.add(new DocRow(1, ce.getKey().toUpperCase(), null, Ui.DIM));
+            for (ApiSpec.Api a : ce.getValue()) rows.add(new DocRow(2, "", a, 0));
         }
         rows.add(new DocRow(0, "MINECRAFT.PY NOTES", null, Ui.ACCENT));
         String[] tips = {
