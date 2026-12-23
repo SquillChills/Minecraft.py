@@ -142,6 +142,16 @@ public final class NpcApi {
                 if (!ChunkLock.isUnlocked(bp)) throw new ApiException("that area is locked");
                 return new JsonPrimitive(world.getBiome(bp).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown"));
             }
+            case "weather": {
+                BlockPos wp = npc.blockPosition();
+                String w = "clear";
+                if (world.isRaining() && world.canSeeSky(wp)) {
+                    var p = world.getBiome(wp).value().getPrecipitationAt(wp, world.getSeaLevel());
+                    if (p == net.minecraft.world.level.biome.Biome.Precipitation.SNOW) w = "snow";
+                    else if (p == net.minecraft.world.level.biome.Biome.Precipitation.RAIN) w = world.isThundering() ? "thunder" : "rain";
+                }
+                return new JsonPrimitive(w);
+            }
             case "hunger":
                 return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {

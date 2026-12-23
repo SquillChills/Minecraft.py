@@ -159,6 +159,7 @@ public final class ApiSpec {
         api("Work", "sneak", "enabled:a?", "bool", false,
                 "Toggle crouching (sneak() flips it). sneak(True) / sneak(False) set it explicitly. Returns whether the worker is now crouching.");
         api("Senses", "biome", "x:n?, y:n?, z:n?", "str", false, "The biome id at (x, y, z), or at the worker's position when called with no arguments, e.g. \"minecraft:plains\".");
+        api("Senses", "weather", "", "str", false, "The weather at the worker: \"clear\", \"rain\", \"snow\" (precipitation falling as snow here) or \"thunder\". It is \"clear\" when the worker is under cover.");
         api("Senses", "hunger", "", "int", false, "The worker's food level from 0 (starving) to 20 (full). It drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
         api("Work", "eat", "item:s?", "int", false, "Eat one food item from the inventory (item may contain * like blocks(); omit to eat the first food found). Returns the new food level.");
         api("Work", "equip", "item:s", "None", false,
