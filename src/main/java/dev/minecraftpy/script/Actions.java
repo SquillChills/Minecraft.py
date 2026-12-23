@@ -134,9 +134,9 @@ public final class Actions {
                 succeed(posJson(n));
                 return;
             }
-            if (!n.getNavigation().moveTo(x, y, z, 1.0)) {
+            if (!n.getNavigation().moveTo(x, y, z, n.travelSpeed())) {
                 clearAhead(n);
-                if (!n.getNavigation().moveTo(x, y, z, 1.0)) {
+                if (!n.getNavigation().moveTo(x, y, z, n.travelSpeed())) {
                     if (close(n, 1.5, 4)) succeed(posJson(n));
                     else fail("no path to (" + (int) Math.floor(x) + ", " + (int) y + ", " + (int) Math.floor(z) + ")");
                 }
@@ -158,7 +158,7 @@ public final class Actions {
                     return;
                 }
                 clearAhead(n);
-                if (retries++ < 4 && nav.moveTo(x, y, z, 1.0)) return;
+                if (retries++ < 4 && nav.moveTo(x, y, z, n.travelSpeed())) return;
                 fail("blocked: could not reach target");
                 return;
             }
@@ -168,7 +168,7 @@ public final class Actions {
                 lastZ = n.getZ();
                 if (moved < 0.25) {
                     clearAhead(n);
-                    nav.moveTo(x, y, z, 1.0);
+                    nav.moveTo(x, y, z, n.travelSpeed());
                 }
             }
             if (ticks > timeout) {

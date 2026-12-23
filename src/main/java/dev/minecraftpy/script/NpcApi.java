@@ -137,6 +137,11 @@ public final class NpcApi {
                 npc.setShiftKeyDown(on);
                 return new JsonPrimitive(on);
             }
+            case "biome": {
+                BlockPos bp = has(a, "x") && has(a, "y") && has(a, "z") ? pos(a) : npc.blockPosition();
+                if (!ChunkLock.isUnlocked(bp)) throw new ApiException("that area is locked");
+                return new JsonPrimitive(world.getBiome(bp).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown"));
+            }
             case "hunger":
                 return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {

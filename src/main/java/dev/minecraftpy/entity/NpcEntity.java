@@ -52,6 +52,25 @@ public class NpcEntity extends PathfinderMob {
 
     public int getFoodLevel() { return foodLevel; }
 
+    /** Navigation speed multiplier: workers sprint (x1.3) while they have food, and sprinting burns it. */
+    public double travelSpeed() { return foodLevel > 0 ? 1.3 : 1.0; }
+
+    private double sprintDist, lastX, lastZ;
+
+    private void sprintTick() {
+        double dx = getX() - lastX, dz = getZ() - lastZ;
+        lastX = getX();
+        lastZ = getZ();
+        boolean travelling = !getNavigation().isDone() && foodLevel > 0;
+        if (isSprinting() != travelling) setSprinting(travelling);
+        if (!travelling) return;
+        sprintDist += Math.sqrt(dx * dx + dz * dz);
+        if (sprintDist >= 30.0) { // one food point per 30 blocks sprinted
+            sprintDist -= 30.0;
+            foodLevel = Math.max(0, foodLevel - 1);
+        }
+    }
+
     /** Eat one matching food item from the inventory. Returns the item id, or null if there is none. */
     public String eatItem(java.util.List<net.minecraft.world.item.Item> candidates) {
         for (net.minecraft.world.item.Item it : candidates) {
@@ -192,6 +211,7 @@ public class NpcEntity extends PathfinderMob {
         if (isShiftKeyDown() && getPose() == net.minecraft.world.entity.Pose.STANDING) setPose(net.minecraft.world.entity.Pose.CROUCHING);
         else if (!isShiftKeyDown() && getPose() == net.minecraft.world.entity.Pose.CROUCHING) setPose(net.minecraft.world.entity.Pose.STANDING);
         if (tickCount % 1200 == 0 && foodLevel > 0) foodLevel--;
+        sprintTick();
         ScriptSession.tickFor(this);
     }
 

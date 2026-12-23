@@ -165,7 +165,8 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `inventory()` | Everything carried, as `{item: count}`. |
 | `count(item)` | How many of an item the worker carries. |
 | `sneak(enabled?)` | Toggle crouching; `sneak(True)` / `sneak(False)` set it. Returns whether the worker is now crouching. |
-| `hunger()` | The worker's food level, 0 (starving) to 20 (full). Drops by 1 every minute; no starvation damage. |
+| `biome(x?, y?, z?)` | Biome id at a position, or at the worker when called with no arguments. |
+| `hunger()` | The worker's food level, 0 (starving) to 20 (full). Drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
 | `eat(item=None)` | Eat one food item from the inventory (`*` patterns work; omit to eat the first food found). Returns the new food level. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
 | `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
