@@ -169,6 +169,11 @@ public final class NpcApi {
                 po.addProperty("z", pl.blockPosition().getZ());
                 return po;
             }
+            case "player_health": {
+                net.minecraft.world.entity.player.Player ph = world.getNearestPlayer(npc, -1.0);
+                if (ph == null) throw new ApiException("no player is online");
+                return new JsonPrimitive((double) ph.getHealth());
+            }
             case "hunger":
                 return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {

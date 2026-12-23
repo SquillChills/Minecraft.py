@@ -170,6 +170,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `time()` | Time of day in ticks, 0-23999: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night is roughly 13000-23000. |
 | `light(x?, y?, z?)` | Light level 0-15 at a position, or at the worker when called with no arguments (sky and block light combined). |
 | `player_pos()` | The block position `(x, y, z)` of the player (the admin) nearest the worker. |
+| `player_health()` | Health of the player (the admin) nearest the worker (20.0 is full). |
 | `hunger()` | The worker's food level, 0 (starving) to 20 (full). Drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
 | `eat(item=None)` | Eat one food item from the inventory (`*` patterns work; omit to eat the first food found). Returns the new food level. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |

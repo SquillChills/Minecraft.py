@@ -344,7 +344,7 @@ public final class ScriptSession implements Interpreter.Host {
             case "hunger", "eat", "time", "light" -> {
                 return e.getAsLong();
             }
-            case "health", "distance", "attack" -> {
+            case "health", "distance", "attack", "player_health" -> {
                 return e.getAsDouble();
             }
             case "block_at", "biome", "weather" -> {
