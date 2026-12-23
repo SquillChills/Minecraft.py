@@ -272,6 +272,12 @@ public final class NpcApi {
             }
             case "count": {
                 String id = s(a, "item");
+                if (id.contains("*")) { // wildcard: total of every matching stack, e.g. count("*_log")
+                    String rx = (id.contains(":") ? "" : "(minecraft:)?") + java.util.regex.Pattern.quote(id).replace("*", "\\E.*\\Q");
+                    int sum = 0;
+                    for (var en : npc.inventoryCounts().entrySet()) if (en.getKey().matches(rx)) sum += en.getValue();
+                    return new JsonPrimitive(sum);
+                }
                 return new JsonPrimitive(npc.inventoryCounts().getOrDefault(id.contains(":") ? id : "minecraft:" + id, 0));
             }
             case "cost":

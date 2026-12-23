@@ -281,8 +281,11 @@ public final class AdminHandler {
     }
 
     /** Console line for an NPC, shown to all admins. */
+    private static final boolean SELFTEST = Boolean.getBoolean("minecraft_py.selftest");
+
     public static void log(NpcEntity npc, String line) {
         if (server == null) return;
+        if (SELFTEST) dev.minecraftpy.MinecraftPyMod.LOG.info("SCRIPT[{}] {}", npc.getNpcName(), line);
         JsonObject m = new JsonObject();
         m.addProperty("t", "log");
         m.addProperty("id", npc.getId());

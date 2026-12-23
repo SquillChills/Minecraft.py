@@ -170,7 +170,7 @@ final class SelfTest {
                     }
                     d.editor.setText(script());
                     var srv = mc.getSingleplayerServer();
-                    if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); if (KIT) kit(np); } });
+                    if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { if (!BARE) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); } if (KIT) kit(np); if (BARE) { dev.minecraftpy.script.ScriptSession.stopOnError = true; if (TICKRATE > 0) np.level().getServer().tickRateManager().setTickRate(TICKRATE); } } });
                     JsonObject save = new JsonObject();
                     save.addProperty("t", "save");
                     save.addProperty("name", d.name);
@@ -207,11 +207,11 @@ final class SelfTest {
                         sp.addProperty("z", Math.floor(AdminState.fz) + 0.5);
                         AdminState.send(sp);
                     }
-                    if (t % 150 == 0) {
+                    if (t % (BARE ? 1200 : 150) == 0) {
                         Screenshot.grab(mc, false);
                         log("watch t=" + t + " npc=" + ClientData.selectedInfo());
                     }
-                    if (t >= (KIT ? 3600 : 1500) || (t > 100 && ClientData.selectedInfo() != null && !ClientData.selectedInfo().running())) {
+                    if (t >= (WATCH_TICKS > 0 ? WATCH_TICKS : KIT ? 3600 : 1500) || (t > 100 && ClientData.selectedInfo() != null && !ClientData.selectedInfo().running())) {
                         dumpConsole();
                         Screenshot.grab(mc, false);
                         phase = 5;
@@ -270,6 +270,10 @@ final class SelfTest {
     }
 
     /** -Dminecraft_py.selftest.kit=true: items and nearby blocks / a cow so every API can be exercised; NpcErrors raise. */
+    /** -Dminecraft_py.selftest.bare=true: the worker starts with nothing (a real new game); .tickrate=N runs the server faster; .ticks=N watch length. */
+    private static final boolean BARE = Boolean.getBoolean("minecraft_py.selftest.bare");
+    private static final float TICKRATE = Float.parseFloat(System.getProperty("minecraft_py.selftest.tickrate", "0"));
+    private static final int WATCH_TICKS = Integer.getInteger("minecraft_py.selftest.ticks", 0);
     private static final boolean KIT = Boolean.getBoolean("minecraft_py.selftest.kit");
 
     private static void kit(dev.minecraftpy.entity.NpcEntity np) {

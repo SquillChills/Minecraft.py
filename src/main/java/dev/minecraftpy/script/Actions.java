@@ -287,6 +287,14 @@ public final class Actions {
             this.pos = pos;
         }
 
+        /** Mining the block under our feet: slide to its centre so the worker drops into the hole instead of hovering on the rim. */
+        private void centerOver(NpcEntity n) {
+            if (pos.getX() != n.getBlockX() || pos.getZ() != n.getBlockZ() || pos.getY() >= n.getBlockY()) return;
+            double dx = pos.getX() + 0.5 - n.getX(), dz = pos.getZ() + 0.5 - n.getZ();
+            if (Math.abs(dx) < 0.05 && Math.abs(dz) < 0.05) return;
+            n.setPos(n.getX() + Math.max(-0.08, Math.min(0.08, dx)), n.getY(), n.getZ() + Math.max(-0.08, Math.min(0.08, dz)));
+        }
+
         @Override
         protected void init(NpcEntity n) {
             if (!ChunkLock.isUnlocked(pos)) {
@@ -329,6 +337,7 @@ public final class Actions {
         protected void run(NpcEntity n) {
             ServerLevel w = (ServerLevel) n.level();
             progress++;
+            centerOver(n);
             n.getLookControl().setLookAt(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
             if (!n.isSwinging()) n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
             if (progress % 4 == 0 && !canSee(n, pos)) {
@@ -348,6 +357,7 @@ public final class Actions {
             BlockEntity be = w.getBlockEntity(pos);
             List<ItemStack> drops = Block.getDrops(state, w, pos, be, n, tool.isEmpty() ? ItemStack.EMPTY : tool);
             w.destroyBlock(pos, false, n);
+            centerOver(n);
 
             Map<String, Integer> got = new TreeMap<>();
             for (ItemStack drop : drops) {

@@ -175,7 +175,7 @@ public final class ApiSpec {
         api("Work", "smelt", "item:s, count:n?", "dict", true, "Load count items (default 1) into the furnace within reach and wait until they are smelted; the results go into the inventory. The furnace needs fuel(). Returns {item: count made}.");
         api("Work", "equip", "item:s", "None", false,
                 "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like blocks(): equip(\"*_pickaxe\").");
-        api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
+        api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries. item may contain * (count(\"*_log\") totals every log type).");
         api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
                 "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");
         api("Senses", "health", "target:e?", "float", false, "Health of this worker (no argument) or of another entity (a dict from entities(), or its id). 20.0 is full; 0 if the entity is gone or dead. Players cannot be queried.");
