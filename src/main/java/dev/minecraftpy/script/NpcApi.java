@@ -152,6 +152,8 @@ public final class NpcApi {
                 }
                 return new JsonPrimitive(w);
             }
+            case "time":
+                return new JsonPrimitive(Math.floorMod(world.getDefaultClockTime(), 24000L));
             case "hunger":
                 return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {

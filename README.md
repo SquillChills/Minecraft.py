@@ -167,6 +167,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `sneak(enabled?)` | Toggle crouching; `sneak(True)` / `sneak(False)` set it. Returns whether the worker is now crouching. |
 | `biome(x?, y?, z?)` | Biome id at a position, or at the worker when called with no arguments. |
 | `weather()` | `"clear"`, `"rain"`, `"snow"` or `"thunder"` at the worker (`"clear"` when under cover or in a dry biome). |
+| `time()` | Time of day in ticks, 0-23999: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night is roughly 13000-23000. |
 | `hunger()` | The worker's food level, 0 (starving) to 20 (full). Drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
 | `eat(item=None)` | Eat one food item from the inventory (`*` patterns work; omit to eat the first food found). Returns the new food level. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
