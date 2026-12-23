@@ -341,7 +341,7 @@ public final class ScriptSession implements Interpreter.Host {
             case "sneak" -> {
                 return e.getAsBoolean();
             }
-            case "hunger", "eat", "time" -> {
+            case "hunger", "eat", "time", "light" -> {
                 return e.getAsLong();
             }
             case "health", "distance", "attack" -> {

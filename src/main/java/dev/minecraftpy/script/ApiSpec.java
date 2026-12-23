@@ -161,6 +161,7 @@ public final class ApiSpec {
         api("Senses", "biome", "x:n?, y:n?, z:n?", "str", false, "The biome id at (x, y, z), or at the worker's position when called with no arguments, e.g. \"minecraft:plains\".");
         api("Senses", "weather", "", "str", false, "The weather at the worker: \"clear\", \"rain\", \"snow\" (precipitation falling as snow here) or \"thunder\". It is \"clear\" when the worker is under cover.");
         api("Senses", "time", "", "int", false, "The time of day in ticks, 0-23999: 0 is sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night (monsters spawn) is roughly 13000-23000.");
+        api("Senses", "light", "x:n?, y:n?, z:n?", "int", false, "The light level (0-15) at (x, y, z), or at the worker when called with no arguments. Combines sky and block light, so it is also affected by the time of day and weather. Monsters spawn at 0 on most blocks.");
         api("Senses", "hunger", "", "int", false, "The worker's food level from 0 (starving) to 20 (full). It drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
         api("Work", "eat", "item:s?", "int", false, "Eat one food item from the inventory (item may contain * like blocks(); omit to eat the first food found). Returns the new food level.");
         api("Work", "equip", "item:s", "None", false,

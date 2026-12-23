@@ -154,6 +154,12 @@ public final class NpcApi {
             }
             case "time":
                 return new JsonPrimitive(Math.floorMod(world.getDefaultClockTime(), 24000L));
+            case "light": {
+                BlockPos lp = has(a, "x") && has(a, "y") && has(a, "z") ? pos(a) : npc.blockPosition();
+                if (!ChunkLock.isUnlocked(lp)) throw new ApiException("that area is locked");
+                if (!world.hasChunk(lp.getX() >> 4, lp.getZ() >> 4)) throw new ApiException("that area is not loaded");
+                return new JsonPrimitive(world.getMaxLocalRawBrightness(lp));
+            }
             case "hunger":
                 return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {
