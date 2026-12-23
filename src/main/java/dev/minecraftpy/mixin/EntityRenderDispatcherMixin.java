@@ -21,6 +21,10 @@ public abstract class EntityRenderDispatcherMixin {
         // workers are always drawn in admin view: the vanilla distance / frustum checks assume a camera at the player, and a worker
         // nudged just past a chunk edge must not vanish
         if (AdminState.active && entity instanceof dev.minecraftpy.entity.NpcEntity) { cir.setReturnValue(true); return; }
-        if (AdminState.active && !ClientData.isUnlocked(entity.getX(), entity.getZ())) cir.setReturnValue(false);
+        if (AdminState.active) {
+            // every other entity in an unlocked chunk is drawn too: the vanilla frustum / distance culling is built for a camera at
+            // the player and makes entities pop out while the isometric camera pans
+            cir.setReturnValue(ClientData.isUnlocked(entity.getX(), entity.getZ()));
+        }
     }
 }

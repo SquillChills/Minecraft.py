@@ -59,7 +59,7 @@ public final class ScriptStore {
                 try (InputStream in = ScriptStore.class.getResourceAsStream("/minecraft_py/samples/" + s + ".py")) {
                     if (in != null && Files.exists(old) && java.util.Arrays.equals(Files.readAllBytes(old), in.readAllBytes())) Files.delete(old);
                 }
-                copyResource("/minecraft_py/samples/" + s + ".py", file(EXAMPLES_DIR + s), false);
+                copyResource("/minecraft_py/samples/" + s + ".py", file(EXAMPLES_DIR + s), true); // read-only references: always refresh to the current syntax
             }
         } catch (IOException e) {
             MinecraftPyMod.LOG.error("Could not set up script folder", e);

@@ -62,7 +62,7 @@ public class AdminScreen extends Screen {
     private boolean consoleOpen = true;
     private boolean filesOpen = true;
     private float filesAnim = 1f, conAnim = 1f, leftAnim = 1f, dockAnim = 1f;
-    private boolean workersOpen = true, examplesOpen = true;
+    private boolean workersOpen = true, examplesOpen = false;
     private int renWorker = -1;
     private String renScript, renBuf = "";
     private boolean renaming() { return renWorker >= 0 || renScript != null; }
