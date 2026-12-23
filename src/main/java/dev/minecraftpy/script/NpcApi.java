@@ -101,9 +101,10 @@ public final class NpcApi {
                 return Actions.posJson(npc);
             case "health": {
                 if (!has(a, "target")) return new JsonPrimitive(npc.getHealth());
-                net.minecraft.world.entity.Entity e = world.getEntity(i(a, "target"));
+                net.minecraft.world.entity.Entity e = targetEntity(npc, world, a);
                 if (e instanceof net.minecraft.world.entity.LivingEntity le && !e.isRemoved() && le.isAlive()
-                        && ChunkLock.isUnlocked(e.getX(), e.getZ())) return new JsonPrimitive((double) le.getHealth());
+                        && (e instanceof net.minecraft.world.entity.player.Player || ChunkLock.isUnlocked(e.getX(), e.getZ())))
+                    return new JsonPrimitive((double) le.getHealth());
                 return new JsonPrimitive(0.0);
             }
             case "distance": {
@@ -169,13 +170,13 @@ public final class NpcApi {
                 po.addProperty("z", pl.blockPosition().getZ());
                 return po;
             }
-            case "player_health": {
-                net.minecraft.world.entity.player.Player ph = world.getNearestPlayer(npc, -1.0);
-                if (ph == null) throw new ApiException("no player is online");
-                return new JsonPrimitive((double) ph.getHealth());
+            case "hunger": {
+                if (!has(a, "target")) return new JsonPrimitive(npc.getFoodLevel());
+                net.minecraft.world.entity.Entity e = targetEntity(npc, world, a);
+                if (e instanceof net.minecraft.world.entity.player.Player pl) return new JsonPrimitive(pl.getFoodData().getFoodLevel());
+                if (e instanceof NpcEntity w) return new JsonPrimitive(w.getFoodLevel());
+                throw new ApiException("that entity has no hunger");
             }
-            case "hunger":
-                return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {
                 List<Item> cands = new ArrayList<>();
                 if (has(a, "item")) cands.addAll(items(s(a, "item")));
@@ -221,6 +222,17 @@ public final class NpcApi {
             default:
                 throw new ApiException("unknown command '" + op + "'");
         }
+    }
+
+    /** The entity a health()/hunger() target argument names: "player" = the nearest player, otherwise an entity id. */
+    private static net.minecraft.world.entity.Entity targetEntity(NpcEntity npc, ServerLevel world, JsonObject a) {
+        com.google.gson.JsonPrimitive t = a.get("target").getAsJsonPrimitive();
+        if (t.isString()) {
+            net.minecraft.world.entity.Entity pl = world.getNearestPlayer(npc, -1.0);
+            if (pl == null) throw new ApiException("no player is online");
+            return pl;
+        }
+        return world.getEntity(t.getAsInt());
     }
 
     private static JsonArray findEntities(NpcEntity npc, ServerLevel world, String query, int radius, int limit) {

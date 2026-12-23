@@ -170,14 +170,13 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `time()` | Time of day in ticks, 0-23999: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night is roughly 13000-23000. |
 | `light(x?, y?, z?)` | Light level 0-15 at a position, or at the worker when called with no arguments (sky and block light combined). |
 | `player_pos()` | The block position `(x, y, z)` of the player (the admin) nearest the worker. |
-| `player_health()` | Health of the player (the admin) nearest the worker (20.0 is full). |
-| `hunger()` | The worker's food level, 0 (starving) to 20 (full). Drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
+| `hunger(target?)` | Food level 0 (starving) to 20 (full) of the worker, or of the player with `hunger("player")`. The worker's drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
 | `eat(item=None)` | Eat one food item from the inventory (`*` patterns work; omit to eat the first food found). Returns the new food level. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
 | `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
 | `entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{id, type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
 | `attack(target)` | Hit an entity once with the equipped item (`equip(...)` a weapon first). `target` is a dict from `entities()` or its `id`; it must be within 3 blocks and in line of sight. Takes half a second and returns the target's health afterwards (`0` if it died). |
-| `health(target?)` | Health of an entity (dict from `entities()` or its `id`); with no argument, the worker's own health. `0` if gone or dead. |
+| `health(target?)` | Health of the worker (no argument), of the player with `health("player")`, or of an entity (dict from `entities()` or its `id`). `0` if gone or dead. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 
 ### Utility

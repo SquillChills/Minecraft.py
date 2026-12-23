@@ -92,6 +92,12 @@ public final class ApiSpec {
                         else if (v instanceof String s) o.addProperty(p.name(), s);
                         else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a number or string, not " + Interpreter.typeName(v), 0);
                     }
+                    case 'p' -> { // entity (dict or id) or the string "player"
+                        Object idv = v instanceof Map<?, ?> mm ? mm.get("id") : v;
+                        if (idv instanceof Long l) o.addProperty(p.name(), l);
+                        else if (idv instanceof String ps && ps.equalsIgnoreCase("player")) o.addProperty(p.name(), "player");
+                        else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be \"player\", an entity from entities() or its id", 0);
+                    }
                     case 'e' -> {
                         Object idv = v instanceof Map<?, ?> mm ? mm.get("id") : v;
                         if (idv instanceof Long l) o.addProperty(p.name(), l);
@@ -163,15 +169,14 @@ public final class ApiSpec {
         api("Senses", "time", "", "int", false, "The time of day in ticks, 0-23999: 0 is sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night (monsters spawn) is roughly 13000-23000.");
         api("Senses", "light", "x:n?, y:n?, z:n?", "int", false, "The light level (0-15) at (x, y, z), or at the worker when called with no arguments. Combines sky and block light, so it is also affected by the time of day and weather. Monsters spawn at 0 on most blocks.");
         api("Senses", "player_pos", "", "tuple", false, "The block position (x, y, z) of the player (the server admin) closest to the worker. Raises NpcError if no player is online.");
-        api("Senses", "player_health", "", "float", false, "The health of the player (the server admin) closest to the worker (20.0 is full). Raises NpcError if no player is online.");
-        api("Senses", "hunger", "", "int", false, "The worker's food level from 0 (starving) to 20 (full). It drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
+        api("Senses", "hunger", "target:p?", "int", false, "Food level from 0 (starving) to 20 (full) of this worker, or of the player with hunger(\"player\") (or a player entity from entities()). The worker's drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
         api("Work", "eat", "item:s?", "int", false, "Eat one food item from the inventory (item may contain * like blocks(); omit to eat the first food found). Returns the new food level.");
         api("Work", "equip", "item:s", "None", false,
                 "Equip an item from the inventory: armor goes onto the matching armor slot, anything else is held in the main hand. item may contain * like blocks(): equip(\"*_pickaxe\").");
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
         api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
                 "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");
-        api("Senses", "health", "target:e?", "float", false, "Health of an entity (a dict from entities(), or its id), or of this worker when called with no argument (20.0 is full). Returns 0 if the entity is gone or dead.");
+        api("Senses", "health", "target:p?", "float", false, "Health of this worker (no argument), of the player with health(\"player\"), or of an entity (a dict from entities(), or its id). 20.0 is full; 0 if the entity is gone or dead.");
         api("Utility", "say", "msg", "None", false, "Show a message in the console.");
         api("Utility", "wait", "seconds:n?", "None", true, "Pause the script for some seconds (default 1).");
     }
