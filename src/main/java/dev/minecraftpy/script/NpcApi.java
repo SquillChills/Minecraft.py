@@ -137,6 +137,15 @@ public final class NpcApi {
                 npc.setShiftKeyDown(on);
                 return new JsonPrimitive(on);
             }
+            case "hunger":
+                return new JsonPrimitive(npc.getFoodLevel());
+            case "eat": {
+                List<Item> cands = new ArrayList<>();
+                if (has(a, "item")) cands.addAll(items(s(a, "item")));
+                else for (Item it : BuiltInRegistries.ITEM) if (it.components().has(net.minecraft.core.component.DataComponents.FOOD)) cands.add(it);
+                if (npc.eatItem(cands) == null) throw new ApiException(has(a, "item") ? "you do not carry any " + s(a, "item") + " to eat" : "you carry no food");
+                return new JsonPrimitive(npc.getFoodLevel());
+            }
             case "equip": {
                 String id = npc.equipItem(items(s(a, "item")));
                 if (id == null) throw new ApiException("you do not carry " + s(a, "item"));

@@ -47,6 +47,28 @@ public class NpcEntity extends PathfinderMob {
     public String getSkinName() { return getEntityData().get(SKIN); }
     public void setSkinName(String n) { getEntityData().set(SKIN, n == null ? "" : n); }
 
+    /** Simulated hunger, 20 = full. Drops one point a minute; eat() refills it. Workers never take starvation damage. */
+    private int foodLevel = 20;
+
+    public int getFoodLevel() { return foodLevel; }
+
+    /** Eat one matching food item from the inventory. Returns the item id, or null if there is none. */
+    public String eatItem(java.util.List<net.minecraft.world.item.Item> candidates) {
+        for (net.minecraft.world.item.Item it : candidates) {
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                ItemStack st = inventory.getItem(i);
+                if (st.isEmpty() || !st.is(it)) continue;
+                var food = st.get(net.minecraft.core.component.DataComponents.FOOD);
+                if (food == null) continue;
+                st.shrink(1);
+                foodLevel = Math.min(20, foodLevel + food.nutrition());
+                inventory.setChanged();
+                return BuiltInRegistries.ITEM.getKey(it).toString();
+            }
+        }
+        return null;
+    }
+
     public final SimpleContainer inventory = new SimpleContainer(36);
     private String scriptName = "";
 
@@ -169,6 +191,7 @@ public class NpcEntity extends PathfinderMob {
         // the renderer shows the crouch pose only for Pose.CROUCHING, which mobs never get on their own
         if (isShiftKeyDown() && getPose() == net.minecraft.world.entity.Pose.STANDING) setPose(net.minecraft.world.entity.Pose.CROUCHING);
         else if (!isShiftKeyDown() && getPose() == net.minecraft.world.entity.Pose.CROUCHING) setPose(net.minecraft.world.entity.Pose.STANDING);
+        if (tickCount % 1200 == 0 && foodLevel > 0) foodLevel--;
         ScriptSession.tickFor(this);
     }
 
@@ -275,6 +298,7 @@ public class NpcEntity extends PathfinderMob {
         super.addAdditionalSaveData(out);
         inventory.storeAsItemList(out.list("PyInv", ItemStack.OPTIONAL_CODEC));
         out.putString("PyScript", scriptName);
+        out.putInt("PyFood", foodLevel);
         out.putString("PySkin", getSkinName());
     }
 
@@ -283,6 +307,7 @@ public class NpcEntity extends PathfinderMob {
         super.readAdditionalSaveData(in);
         inventory.fromItemList(in.listOrEmpty("PyInv", ItemStack.OPTIONAL_CODEC));
         scriptName = in.getStringOr("PyScript", "");
+        foodLevel = in.getIntOr("PyFood", 20);
         setSkinName(in.getStringOr("PySkin", ""));
     }
 
