@@ -160,6 +160,15 @@ public final class NpcApi {
                 if (!world.hasChunk(lp.getX() >> 4, lp.getZ() >> 4)) throw new ApiException("that area is not loaded");
                 return new JsonPrimitive(world.getMaxLocalRawBrightness(lp));
             }
+            case "player_pos": {
+                net.minecraft.world.entity.player.Player pl = world.getNearestPlayer(npc, -1.0);
+                if (pl == null) throw new ApiException("no player is online");
+                JsonObject po = new JsonObject();
+                po.addProperty("x", pl.blockPosition().getX());
+                po.addProperty("y", pl.blockPosition().getY());
+                po.addProperty("z", pl.blockPosition().getZ());
+                return po;
+            }
             case "hunger":
                 return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {
