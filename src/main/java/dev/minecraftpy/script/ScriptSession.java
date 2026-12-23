@@ -309,7 +309,7 @@ public final class ScriptSession implements Interpreter.Host {
     private static Object convert(String op, JsonElement e) {
         if (e == null || e.isJsonNull()) return null;
         switch (op) {
-            case "pos", "goto", "move", "pillar", "player_pos" -> {
+            case "pos", "goto", "move", "pillar" -> {
                 JsonObject o = e.getAsJsonObject();
                 return tuple(o.get("x").getAsLong(), o.get("y").getAsLong(), o.get("z").getAsLong());
             }
@@ -361,7 +361,7 @@ public final class ScriptSession implements Interpreter.Host {
                 }
                 return l;
             }
-            case "recv" -> {
+            case "receive" -> {
                 JsonObject o = e.getAsJsonObject();
                 return tuple(o.get("from").getAsString(), o.get("msg").getAsString());
             }

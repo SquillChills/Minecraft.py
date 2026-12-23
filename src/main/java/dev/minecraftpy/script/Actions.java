@@ -47,6 +47,8 @@ public final class Actions {
         private double x, y, z;
         private int ticks, timeout, retries;
         private double lastX, lastZ;
+        /** move(direction): must really arrive on the target block (short hops are steered directly, not by the path finder). */
+        boolean exact;
 
         public Move(int bx, int by, int bz) {
             x = bx + 0.5;
@@ -134,9 +136,11 @@ public final class Actions {
                 succeed(posJson(n));
                 return;
             }
+            if (exact) timeout = 60 + (int) (Math.sqrt(dx * dx + dz * dz) * 30);
             if (!n.getNavigation().moveTo(x, y, z, n.travelSpeed())) {
                 clearAhead(n);
                 if (!n.getNavigation().moveTo(x, y, z, n.travelSpeed())) {
+                    if (exact) return; // run() steers straight at the target
                     if (close(n, 1.5, 4)) succeed(posJson(n));
                     else fail("no path to (" + (int) Math.floor(x) + ", " + (int) y + ", " + (int) Math.floor(z) + ")");
                 }
@@ -150,6 +154,11 @@ public final class Actions {
             if (close(n, 0.6, 1.6)) {
                 nav.stop();
                 succeed(posJson(n));
+                return;
+            }
+            if (nav.isDone() && exact) {
+                n.getMoveControl().setWantedPosition(x, y, z, n.travelSpeed());
+                if (ticks > timeout) fail("timed out while walking");
                 return;
             }
             if (nav.isDone()) {
@@ -224,6 +233,7 @@ public final class Actions {
                 }
             }
             inner = new Move(tx, ty, tz);
+            inner.exact = true;
             inner.init(n);
             sync(n);
         }

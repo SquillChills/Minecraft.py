@@ -170,7 +170,7 @@ final class SelfTest {
                     }
                     d.editor.setText(script());
                     var srv = mc.getSingleplayerServer();
-                    if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); } });
+                    if (srv != null) srv.execute(() -> { for (var np : dev.minecraftpy.entity.NpcEntity.REGISTRY) { np.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE)); np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG, 2)); if (KIT) kit(np); } });
                     JsonObject save = new JsonObject();
                     save.addProperty("t", "save");
                     save.addProperty("name", d.name);
@@ -199,11 +199,19 @@ final class SelfTest {
                                 np.level().setBlock(b.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
                         } });
                     }
+                    if (KIT && t == 5) {
+                        JsonObject sp = new JsonObject();
+                        sp.addProperty("t", "spawn");
+                        sp.addProperty("x", Math.floor(AdminState.fx) + 4.5);
+                        sp.addProperty("y", AdminState.fy);
+                        sp.addProperty("z", Math.floor(AdminState.fz) + 0.5);
+                        AdminState.send(sp);
+                    }
                     if (t % 150 == 0) {
                         Screenshot.grab(mc, false);
                         log("watch t=" + t + " npc=" + ClientData.selectedInfo());
                     }
-                    if (t >= 1500 || (t > 100 && ClientData.selectedInfo() != null && !ClientData.selectedInfo().running())) {
+                    if (t >= (KIT ? 3600 : 1500) || (t > 100 && ClientData.selectedInfo() != null && !ClientData.selectedInfo().running())) {
                         dumpConsole();
                         Screenshot.grab(mc, false);
                         phase = 5;
@@ -261,6 +269,32 @@ final class SelfTest {
         }
     }
 
+    /** -Dminecraft_py.selftest.kit=true: items and nearby blocks / a cow so every API can be exercised; NpcErrors raise. */
+    private static final boolean KIT = Boolean.getBoolean("minecraft_py.selftest.kit");
+
+    private static void kit(dev.minecraftpy.entity.NpcEntity np) {
+        dev.minecraftpy.script.ScriptSession.stopOnError = true;
+        var it = net.minecraft.world.item.Items.class;
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_HOE));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHEAT_SEEDS, 8));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 8));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 2));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BONE_MEAL, 16));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 16));
+        var lv = (net.minecraft.server.level.ServerLevel) np.level();
+        var b = np.blockPosition();
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 6; dz++) { // open grass floor with free air above
+            lv.setBlock(b.offset(dx, -1, dz), net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+            for (int dy = 0; dy <= 4; dy++) lv.setBlock(b.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+        }
+        lv.setBlock(b.east(), net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState(), 3);
+        lv.setBlock(b.north(), net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+        lv.setBlock(b.west(), net.minecraft.world.level.block.Blocks.LEVER.defaultBlockState(), 3);
+        var cow = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.withDefaultNamespace("cow")).create(lv, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        if (cow != null) { cow.setPos(b.getX() + 0.5, b.getY(), b.getZ() + 3.5); lv.addFreshEntity(cow); }
+    }
+
     private static void ui(Minecraft mc, String field, Object v) {
         try { var f = mc.gui.screen().getClass().getDeclaredField(field); f.setAccessible(true); f.set(mc.gui.screen(), v); } catch (Throwable t) { log("ui set " + field + " " + t); }
     }
@@ -272,9 +306,9 @@ final class SelfTest {
         if (t == 40 || t == 200) Screenshot.grab(mc, false);
         if (t == 50 || t == 210) ui(mc, "docsOpen", true);
         if (t == 60 || t == 220) Screenshot.grab(mc, false);
-        if (t == 62 || t == 222) ui(mc, "docsScroll", 700);
+        if (t == 62 || t == 222) ui(mc, "docFilter", "sm");
         if (t == 70 || t == 230) Screenshot.grab(mc, false);
-        if (t == 72 || t == 232) { ui(mc, "docsOpen", false); ui(mc, "docsScroll", 0); }
+        if (t == 72 || t == 232) { ui(mc, "docsOpen", false); ui(mc, "docFilter", ""); }
         if (t == 80 || t == 240) {
             try { var m = mc.gui.screen().getClass().getDeclaredMethod("openInventory", int.class); m.setAccessible(true); m.invoke(mc.gui.screen(), ClientData.selected); } catch (Throwable e) { log("inv " + e); }
         }

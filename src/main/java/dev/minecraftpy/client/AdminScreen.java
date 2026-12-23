@@ -44,6 +44,12 @@ public class AdminScreen extends Screen {
     private final List<Hit> hits = new ArrayList<>();
     private final List<Btn> btns = new ArrayList<>();
     private final List<DocHit> docHits = new ArrayList<>();
+    private record FolderHit(int x, int y, int w, int h, String key) {}
+    private final List<FolderHit> folderHits = new ArrayList<>();
+    private final java.util.Set<String> docOpen = new java.util.HashSet<>(); // expanded docs folders (all start collapsed)
+    private String docFilter = "";
+    private boolean docFilterFocused;
+    private int[] docSearchBox, docSearchClear;
     private final List<ConsoleHit> consoleHits = new ArrayList<>();
 
     // layout (recomputed every frame)
@@ -156,7 +162,7 @@ public class AdminScreen extends Screen {
     /** Tells the window to deliver text input (SDL only sends characters while a text field is "capturing"). */
     @Override
     public boolean isInputCaptured() {
-        return filterFocused || renaming() || (editorFocused && !docsOpen && currentDoc() != null);
+        return filterFocused || docFilterFocused || renaming() || (editorFocused && !docsOpen && currentDoc() != null);
     }
 
     @Override
@@ -260,6 +266,11 @@ public class AdminScreen extends Screen {
             else if (key == InputConstants.KEY_BACKSPACE && !renBuf.isEmpty()) renBuf = renBuf.substring(0, renBuf.length() - 1);
             return true;
         }
+        if (docFilterFocused) {
+            if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) docFilterFocused = false;
+            else if (key == InputConstants.KEY_BACKSPACE && !docFilter.isEmpty()) { docFilter = docFilter.substring(0, docFilter.length() - 1); docsScroll = 0; }
+            return true;
+        }
         if (filterFocused) {
             if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) filterFocused = false;
             else if (key == InputConstants.KEY_BACKSPACE && !fileFilter.isEmpty()) { fileFilter = fileFilter.substring(0, fileFilter.length() - 1); filesScroll = 0; }
@@ -308,6 +319,11 @@ public class AdminScreen extends Screen {
         if (renaming()) {
             int cp = event.codepoint();
             if (renBuf.length() < 40 && (cp == '_' || cp == '-' || (cp < 128 && Character.isLetterOrDigit(cp)))) renBuf += (char) cp;
+            return true;
+        }
+        if (docFilterFocused) {
+            int cp = event.codepoint();
+            if (cp >= 32 && cp != 127 && docFilter.length() < 30) { docFilter += new String(Character.toChars(cp)); docsScroll = 0; }
             return true;
         }
         if (filterFocused) {
@@ -369,6 +385,7 @@ public class AdminScreen extends Screen {
             return true;
         }
         filterFocused = false;
+        docFilterFocused = false;
         renWorker = -1;
         renScript = null;
         double x = event.x(), y = event.y();
@@ -418,6 +435,14 @@ public class AdminScreen extends Screen {
         Doc doc = currentDoc();
         if (dockOpen && x >= dockX && y >= TOP_H) {
             if (docsOpen && y < conY) {
+                if (docSearchClear != null && !docFilter.isEmpty() && Ui.in(x, y, docSearchClear[0], docSearchClear[1], docSearchClear[2], docSearchClear[3])) { docFilter = ""; docsScroll = 0; return true; }
+                if (docSearchBox != null && Ui.in(x, y, docSearchBox[0], docSearchBox[1], docSearchBox[2], docSearchBox[3])) { docFilterFocused = true; editorFocused = false; return true; }
+                for (FolderHit fh : folderHits) {
+                    if (Ui.in(x, y, fh.x(), fh.y(), fh.w(), fh.h())) {
+                        if (!docOpen.remove(fh.key())) docOpen.add(fh.key());
+                        return true;
+                    }
+                }
                 for (DocHit dh : docHits) {
                     if (Ui.in(x, y, dh.x(), dh.y(), dh.w(), dh.h())) {
                         if (doc != null) {
@@ -642,6 +667,7 @@ public class AdminScreen extends Screen {
         btns.clear();
         sbars.clear();
         docHits.clear();
+        folderHits.clear();
         consoleHits.clear();
         for (NpcInfo n : ClientData.npcs) {
             if (knownIds.add(n.id()) && knownInit && ClientData.selected < 0) { ClientData.selected = n.id(); editorFocused = true; docsOpen = false; }
@@ -1636,23 +1662,30 @@ public class AdminScreen extends Screen {
 
     private List<DocRow> docRows(int width) {
         List<DocRow> rows = new ArrayList<>();
+        String q = docFilter.toLowerCase().trim();
+        boolean filtering = !q.isEmpty();
         rows.add(new DocRow(0, "MINECRAFT.PY API", null, Ui.ACCENT));
         java.util.Map<String, List<ApiSpec.Api>> byCat = new java.util.LinkedHashMap<>();
-        for (ApiSpec.Api a : ApiSpec.ALL) byCat.computeIfAbsent(a.category, k -> new ArrayList<>()).add(a);
-        for (var ce : byCat.entrySet()) {
-            rows.add(new DocRow(1, ce.getKey().toUpperCase(), null, Ui.DIM));
-            for (ApiSpec.Api a : ce.getValue()) rows.add(new DocRow(2, "", a, 0));
+        for (ApiSpec.Api a : ApiSpec.ALL) {
+            if (filtering && !(a.name.toLowerCase().contains(q) || a.doc.toLowerCase().contains(q) || a.category.toLowerCase().contains(q))) continue;
+            byCat.computeIfAbsent(a.category, k -> new ArrayList<>()).add(a);
         }
-        rows.add(new DocRow(0, "MINECRAFT.PY NOTES", null, Ui.ACCENT));
-        String[] tips = {
-                "Failed actions raise NpcError. Catch it:  try: ... except NpcError as e: print(e)",
-                "Scripts run in slices (600 steps per tick), so even `while True:` never freezes the game.",
-                "Only unlocked chunks can be seen or worked in. Targets outside raise NpcError (\"that area is locked\").",
-                "Other scripts can be imported by name: import tools. Worker scripts live in their own folder.",
-        };
-        for (String t : tips) rows.add(new DocRow(3, t, null, Ui.TEXT));
+        for (var ce : byCat.entrySet()) {
+            rows.add(new DocRow(6, ce.getKey().toUpperCase(), null, 0, String.valueOf(ce.getValue().size())));
+            if (filtering || docOpen.contains(ce.getKey().toUpperCase())) for (ApiSpec.Api a : ce.getValue()) rows.add(new DocRow(2, "", a, 0));
+        }
+        if (!filtering) {
+            rows.add(new DocRow(0, "MINECRAFT.PY NOTES", null, Ui.ACCENT));
+            String[] tips = {
+                    "Failed actions raise NpcError. Catch it:  try: ... except NpcError as e: print(e)",
+                    "Scripts run in slices (600 steps per tick), so even `while True:` never freezes the game.",
+                    "Only unlocked chunks can be seen or worked in. Targets outside raise NpcError (\"that area is locked\").",
+                    "Other scripts can be imported by name: import tools. Worker scripts live in their own folder.",
+            };
+            for (String t : tips) rows.add(new DocRow(3, t, null, Ui.TEXT));
+        }
         rows.add(new DocRow(0, "PYTHON SYNTAX", null, Ui.PURPLE));
-        rows.add(new DocRow(3, "Minecraft.py looks and feels like Python but runs on its own interpreter - no Python install needed. These are the standard parts it supports.", null, Ui.DIM));
+        if (!filtering) rows.add(new DocRow(3, "Minecraft.py looks and feels like Python but runs on its own interpreter - no Python install needed. These are the standard parts it supports.", null, Ui.DIM));
         String[][] py = {
                 {"STATEMENTS", null},
                 {"if / elif / else", "Conditional branches. Indentation makes blocks."},
@@ -1698,9 +1731,21 @@ public class AdminScreen extends Screen {
                 {"import math", "sqrt sin cos tan atan atan2 exp log log10 floor ceil hypot pow fabs, pi, e, inf."},
                 {"import random", "random randint uniform choice shuffle."},
         };
+        java.util.LinkedHashMap<String, List<String[]>> pySec = new java.util.LinkedHashMap<>();
+        String curSec = "";
         for (String[] r : py) {
-            if (r[1] == null) rows.add(new DocRow(1, r[0], null, Ui.DIM));
-            else rows.add(new DocRow(5, r[0], null, 0).withDesc(r[1]));
+            if (r[1] == null) { curSec = r[0]; pySec.put(curSec, new ArrayList<>()); continue; }
+            if (filtering && !(r[0].toLowerCase().contains(q) || r[1].toLowerCase().contains(q) || curSec.toLowerCase().contains(q))) continue;
+            pySec.get(curSec).add(r);
+        }
+        for (var pe : pySec.entrySet()) {
+            if (filtering && pe.getValue().isEmpty()) continue;
+            rows.add(new DocRow(6, pe.getKey(), null, 0, String.valueOf(pe.getValue().size())));
+            if (filtering || docOpen.contains(pe.getKey())) for (String[] r : pe.getValue()) rows.add(new DocRow(5, r[0], null, 0).withDesc(r[1]));
+        }
+        if (filtering) {
+            if (byCat.isEmpty() && pySec.values().stream().allMatch(List::isEmpty)) rows.add(new DocRow(3, "No matches for \"" + docFilter + "\"", null, Ui.DIM));
+            return rows;
         }
         rows.add(new DocRow(0, "EXAMPLE", null, Ui.ACCENT));
         String[] code = {
@@ -1718,6 +1763,24 @@ public class AdminScreen extends Screen {
     }
 
     private void drawDocs(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        // search box
+        int sx = x + 6, sy = y + 4, sw = w - 12, sh = 14;
+        if (docFilterFocused) Ui.rrect(g, sx - 1, sy - 1, sw + 2, sh + 2, 5, Ui.ACCENT);
+        Ui.rrect(g, sx, sy, sw, sh, 4, docFilterFocused ? 0xFF14141A : 0xFF18181F);
+        String shownQ = docFilter;
+        while (shownQ.length() > 1 && font.width(shownQ) > sw - 24) shownQ = shownQ.substring(1);
+        if (!docFilter.isEmpty() || docFilterFocused) g.text(font, shownQ, sx + 5, sy + 3, Ui.TEXT, false);
+        else g.text(font, "Search docs...", sx + 5, sy + 3, Ui.FAINT, false);
+        if (docFilterFocused && (System.currentTimeMillis() / 500) % 2 == 0) g.fill(sx + 5 + font.width(shownQ), sy + 2, sx + 6 + font.width(shownQ), sy + sh - 2, Ui.TEXT);
+        docSearchBox = new int[]{sx, sy, sw, sh};
+        docSearchClear = null;
+        if (!docFilter.isEmpty()) {
+            boolean xh = Ui.in(mx, my, sx + sw - 13, sy + 1, 12, sh - 2);
+            g.text(font, "x", sx + sw - 10, sy + 3, xh ? Ui.RED : Ui.FAINT, false);
+            docSearchClear = new int[]{sx + sw - 13, sy + 1, 12, sh - 2};
+        }
+        y += 22;
+        h -= 22;
         
         List<DocRow> rows = docRows(w);
         int pad = 8, inner = w - pad * 2 - 6;
@@ -1731,6 +1794,7 @@ public class AdminScreen extends Screen {
                 case 1 -> rh = 13;
                 case 2 -> rh = 13 + Ui.wrap(font, r.api().doc, inner - 8).size() * 10 + 6;
                 case 3 -> rh = Ui.wrap(font, r.text(), inner).size() * 10 + 4;
+                case 6 -> rh = 16;
                 case 5 -> rh = 12 + Ui.wrap(font, r.desc(), inner - 8).size() * 10 + 4;
                 default -> rh = 10;
             }
@@ -1783,6 +1847,15 @@ public class AdminScreen extends Screen {
                         List<String> dl = Ui.wrap(font, a.doc, inner - 8);
                         for (int k = 0; k < dl.size(); k++) g.text(font, dl.get(k), x + pad + 4, cy + 13 + k * 10, Ui.DIM, false);
                         docHits.add(new DocHit(x + pad - 3, cy, inner + 6, rh - 2, a));
+                    }
+                    case 6 -> {
+                        boolean fo = docFilter.trim().isEmpty() ? docOpen.contains(r.text()) : true;
+                        boolean hv = Ui.in(mx, my, x + pad - 3, cy, inner + 6, rh - 1) && my >= y && my < y + h;
+                        if (hv) Ui.rrect(g, x + pad - 3, cy, inner + 6, rh - 1, 4, 0xFF1E1E26);
+                        g.text(font, (fo ? "v " : "> ") + r.text(), x + pad, cy + 4, hv ? Ui.TEXT : Ui.DIM, false);
+                        String cnt = r.desc();
+                        g.text(font, cnt, x + pad + inner - font.width(cnt), cy + 4, Ui.FAINT, false);
+                        if (docFilter.trim().isEmpty() && cy >= y - 4 && cy + rh <= y + h + 4) folderHits.add(new FolderHit(x + pad - 3, Math.max(cy, y), inner + 6, rh - 1, r.text()));
                     }
                     case 5 -> {
                         g.text(font, font.plainSubstrByWidth(r.text(), inner), x + pad, cy + 2, 0xFF4EC9B0, false);

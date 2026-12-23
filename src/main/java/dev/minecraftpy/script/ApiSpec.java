@@ -92,12 +92,6 @@ public final class ApiSpec {
                         else if (v instanceof String s) o.addProperty(p.name(), s);
                         else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be a number or string, not " + Interpreter.typeName(v), 0);
                     }
-                    case 'p' -> { // entity (dict or id) or the string "player"
-                        Object idv = v instanceof Map<?, ?> mm ? mm.get("id") : v;
-                        if (idv instanceof Long l) o.addProperty(p.name(), l);
-                        else if (idv instanceof String ps && ps.equalsIgnoreCase("player")) o.addProperty(p.name(), "player");
-                        else throw new PyError("TypeError", name + "() argument '" + p.name() + "' must be \"player\", an entity from entities() or its id", 0);
-                    }
                     case 'e' -> {
                         Object idv = v instanceof Map<?, ?> mm ? mm.get("id") : v;
                         if (idv instanceof Long l) o.addProperty(p.name(), l);
@@ -168,8 +162,7 @@ public final class ApiSpec {
         api("Senses", "weather", "", "str", false, "The weather at the worker: \"clear\", \"rain\", \"snow\" (precipitation falling as snow here) or \"thunder\". It is \"clear\" when the worker is under cover.");
         api("Senses", "time", "", "int", false, "The time of day in ticks, 0-23999: 0 is sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night (monsters spawn) is roughly 13000-23000.");
         api("Senses", "light", "x:n?, y:n?, z:n?", "int", false, "The light level (0-15) at (x, y, z), or at the worker when called with no arguments. Combines sky and block light, so it is also affected by the time of day and weather. Monsters spawn at 0 on most blocks.");
-        api("Senses", "player_pos", "", "tuple", false, "The block position (x, y, z) of the player (the server admin) closest to the worker. Raises NpcError if no player is online.");
-        api("Senses", "hunger", "target:p?", "int", false, "Food level from 0 (starving) to 20 (full) of this worker, or of the player with hunger(\"player\") (or a player entity from entities()). The worker's drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
+        api("Senses", "hunger", "", "int", false, "The worker's food level from 0 (starving) to 20 (full). It drops by 1 every minute and by 1 per 30 blocks of sprinting; eat() refills it. While above 0 the worker sprints (30% faster) for goto() / move(). Workers never take starvation damage.");
         api("Work", "eat", "item:s?", "int", false, "Eat one food item from the inventory (item may contain * like blocks(); omit to eat the first food found). Returns the new food level.");
         api("Work", "till", "x:n, y:n, z:n", "None", true, "Turn the dirt, grass or path block at (x, y, z) into farmland (coarse dirt becomes dirt). Needs a hoe equipped - equip(\"*_hoe\").");
         api("Work", "plant", "x:n, y:n, z:n, seed:s", "None", true, "Plant a seed, crop or sapling from the inventory on the block at (x, y, z) - the soil, e.g. tilled farmland. seed may contain *.");
@@ -185,12 +178,12 @@ public final class ApiSpec {
         api("Senses", "count", "item:s", "int", false, "How many of an item the NPC carries.");
         api("Senses", "distance", "x:m, y:n?, z:n?", "float", false,
                 "Distance in blocks from the NPC to the centre of the block at (x, y, z): distance(x, y, z). Or pass a block id / * pattern to measure to the nearest matching block within 24 blocks (None if there is none): distance(\"*_log\"). mine() and place() reach up to 6.");
-        api("Senses", "health", "target:p?", "float", false, "Health of this worker (no argument), of the player with health(\"player\"), or of an entity (a dict from entities(), or its id). 20.0 is full; 0 if the entity is gone or dead.");
+        api("Senses", "health", "target:e?", "float", false, "Health of this worker (no argument) or of another entity (a dict from entities(), or its id). 20.0 is full; 0 if the entity is gone or dead. Players cannot be queried.");
         api("Utility", "say", "msg", "None", false, "Show a message in the console.");
         api("Utility", "wait", "seconds:n?", "None", true, "Pause the script for some seconds (default 1).");
         api("Multi-worker", "workers", "", "list", false, "The other workers as a list of dicts {name, x, y, z, status}; status is \"idle\", \"running\" or \"waiting\".");
         api("Multi-worker", "send", "worker:s, msg", "None", false, "Send a message (text; other values are converted) to another worker's inbox by name.");
-        api("Multi-worker", "recv", "", "tuple", false, "Take the oldest message from this worker's inbox as (sender, text), or None if there is none.");
+        api("Multi-worker", "receive", "", "tuple", false, "Take the oldest message from this worker's inbox as (sender, text), or None if there is none.");
         api("Multi-worker", "run", "worker:s, script:s?", "None", false, "Start a script on another worker (its own script by default, or any non-worker script such as \"examples/miner\"). Restarts it if it is already running.");
         api("Multi-worker", "stop", "worker:s", "None", false, "Stop another worker's running script.");
     }

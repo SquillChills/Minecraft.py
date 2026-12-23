@@ -112,9 +112,9 @@ public final class NpcApi {
                 return Actions.posJson(npc);
             case "health": {
                 if (!has(a, "target")) return new JsonPrimitive(npc.getHealth());
-                net.minecraft.world.entity.Entity e = targetEntity(npc, world, a);
-                if (e instanceof net.minecraft.world.entity.LivingEntity le && !e.isRemoved() && le.isAlive()
-                        && (e instanceof net.minecraft.world.entity.player.Player || ChunkLock.isUnlocked(e.getX(), e.getZ())))
+                net.minecraft.world.entity.Entity e = world.getEntity(i(a, "target"));
+                if (e instanceof net.minecraft.world.entity.LivingEntity le && !(e instanceof net.minecraft.world.entity.player.Player)
+                        && !e.isRemoved() && le.isAlive() && ChunkLock.isUnlocked(e.getX(), e.getZ()))
                     return new JsonPrimitive((double) le.getHealth());
                 return new JsonPrimitive(0.0);
             }
@@ -171,15 +171,6 @@ public final class NpcApi {
                 if (!ChunkLock.isUnlocked(lp)) throw new ApiException("that area is locked");
                 if (!world.hasChunk(lp.getX() >> 4, lp.getZ() >> 4)) throw new ApiException("that area is not loaded");
                 return new JsonPrimitive(world.getMaxLocalRawBrightness(lp));
-            }
-            case "player_pos": {
-                net.minecraft.world.entity.player.Player pl = world.getNearestPlayer(npc, -1.0);
-                if (pl == null) throw new ApiException("no player is online");
-                JsonObject po = new JsonObject();
-                po.addProperty("x", pl.blockPosition().getX());
-                po.addProperty("y", pl.blockPosition().getY());
-                po.addProperty("z", pl.blockPosition().getZ());
-                return po;
             }
             case "fuel":
                 return Farm.fuel(npc, world, has(a, "item") ? s(a, "item") : null, has(a, "count") ? Math.max(1, i(a, "count")) : 64);
@@ -241,7 +232,7 @@ public final class NpcApi {
                 t.inbox.add(new String[]{npc.getNpcName(), s(a, "msg")});
                 return JsonNull.INSTANCE;
             }
-            case "recv": {
+            case "receive": {
                 String[] m = npc.inbox.poll();
                 if (m == null) return JsonNull.INSTANCE;
                 JsonObject ro = new JsonObject();
@@ -265,13 +256,8 @@ public final class NpcApi {
                 ScriptSession.stopFor(t, "stopped by " + npc.getNpcName());
                 return JsonNull.INSTANCE;
             }
-            case "hunger": {
-                if (!has(a, "target")) return new JsonPrimitive(npc.getFoodLevel());
-                net.minecraft.world.entity.Entity e = targetEntity(npc, world, a);
-                if (e instanceof net.minecraft.world.entity.player.Player pl) return new JsonPrimitive(pl.getFoodData().getFoodLevel());
-                if (e instanceof NpcEntity w) return new JsonPrimitive(w.getFoodLevel());
-                throw new ApiException("that entity has no hunger");
-            }
+            case "hunger":
+                return new JsonPrimitive(npc.getFoodLevel());
             case "eat": {
                 List<Item> cands = new ArrayList<>();
                 if (has(a, "item")) cands.addAll(items(s(a, "item")));
@@ -317,17 +303,6 @@ public final class NpcApi {
             default:
                 throw new ApiException("unknown command '" + op + "'");
         }
-    }
-
-    /** The entity a health()/hunger() target argument names: "player" = the nearest player, otherwise an entity id. */
-    private static net.minecraft.world.entity.Entity targetEntity(NpcEntity npc, ServerLevel world, JsonObject a) {
-        com.google.gson.JsonPrimitive t = a.get("target").getAsJsonPrimitive();
-        if (t.isString()) {
-            net.minecraft.world.entity.Entity pl = world.getNearestPlayer(npc, -1.0);
-            if (pl == null) throw new ApiException("no player is online");
-            return pl;
-        }
-        return world.getEntity(t.getAsInt());
     }
 
     private static JsonArray findEntities(NpcEntity npc, ServerLevel world, String query, int radius, int limit) {

@@ -169,14 +169,13 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `weather()` | `"clear"`, `"rain"`, `"snow"` or `"thunder"` at the worker (`"clear"` when under cover or in a dry biome). |
 | `time()` | Time of day in ticks, 0-23999: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Night is roughly 13000-23000. |
 | `light(x?, y?, z?)` | Light level 0-15 at a position, or at the worker when called with no arguments (sky and block light combined). |
-| `player_pos()` | The block position `(x, y, z)` of the player (the admin) nearest the worker. |
-| `hunger(target?)` | Food level 0 (starving) to 20 (full) of the worker, or of the player with `hunger("player")`. The worker's drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
+| `hunger()` | The worker's food level, 0 (starving) to 20 (full). Drops by 1 every minute and per 30 blocks sprinted; no starvation damage. While above 0, `goto()` / `move()` sprint (30% faster). |
 | `eat(item=None)` | Eat one food item from the inventory (`*` patterns work; omit to eat the first food found). Returns the new food level. |
 | `equip(item)` | Equip an item from the inventory: armor goes onto its armor slot, anything else is held in the main hand. `item` may contain `*`, e.g. `equip("*_pickaxe")`. |
 | `skin(name)` | Change the worker's skin to that of a Minecraft player, e.g. `skin("Notch")`. Empty name resets to default. Needs internet; slim-arm skins use the wide model. |
 | `entities(type?, radius?, limit?)` | Nearby entities (not the worker itself), nearest first, as a list of dicts `{id, type, x, y, z, distance}`. `type` is an id or a `*` pattern like `"*zombie*"`; omit it for everything. `radius` defaults to 16 (max 24), `limit` to 32. |
 | `attack(target)` | Hit an entity once with the equipped item (`equip(...)` a weapon first). `target` is a dict from `entities()` or its `id`; it must be within 3 blocks and in line of sight. Takes half a second and returns the target's health afterwards (`0` if it died). |
-| `health(target?)` | Health of the worker (no argument), of the player with `health("player")`, or of an entity (dict from `entities()` or its `id`). `0` if gone or dead. |
+| `health(target?)` | Health of the worker (no argument) or of another entity (dict from `entities()` or its `id`). `0` if gone or dead. Players cannot be queried. |
 | `till(x, y, z)` | Turn dirt, grass or a path block into farmland. Needs a hoe equipped (`equip("*_hoe")`). |
 | `plant(x, y, z, seed)` | Plant a seed, crop or sapling from the inventory on the soil block at `(x, y, z)`. |
 | `harvest(x, y, z)` | Harvest the fully grown crop on that soil block (or the crop itself). Raises `NpcError` while still growing. Drops fall to the ground; use `pickup()`. Returns `{item: count}`. |
@@ -187,7 +186,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `fuel(item=None, count=None)` | Load fuel into the furnace within 6 blocks. Returns how many items were loaded. |
 | `smelt(item, count=1)` | Load items into the furnace within reach and wait for them to smelt; results go into the inventory. Needs `fuel()` first. Returns `{item: count made}`. |
 | `workers()` | The other workers as `[{name, x, y, z, status}, ...]` (`status` is `"idle"`, `"running"` or `"waiting"`). |
-| `send(worker, msg)` / `recv()` | A message queue: `send("Bob", "ready")`; `recv()` returns `(sender, text)` or `None`. |
+| `send(worker, msg)` / `receive()` | A message queue: `send("Bob", "ready")`; `receive()` returns `(sender, text)` or `None`. |
 | `run(worker, script=None)` / `stop(worker)` | Start (its own script by default) or stop another worker's script. |
 | `distance(x, y, z)` | Distance in blocks from the worker to the centre of a block. Also `distance("*_log")`: distance to the nearest matching block within 24 blocks (`None` if there is none). `mine` and `place` reach up to 6. |
 
