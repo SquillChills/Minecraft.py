@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/wooden_pickaxe",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:cobblestone"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Cobble Collector",
+    "description": "Mine stone with a pickaxe to get cobblestone.",
+    "icon": {
+      "id": "minecraft:cobblestone"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

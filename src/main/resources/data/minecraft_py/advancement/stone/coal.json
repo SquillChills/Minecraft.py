@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:stone/cobble",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:coal"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Black Gold",
+    "description": "Mine coal ore.",
+    "icon": {
+      "id": "minecraft:coal"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

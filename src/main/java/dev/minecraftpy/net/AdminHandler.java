@@ -42,6 +42,8 @@ public final class AdminHandler {
 
     /** Singleplayer owner or an operator (permission level 2+). Scripts drive NPCs and touch the world, so keep this strict. */
     public static boolean canAdmin(MinecraftServer s, ServerPlayer p) {
+        // in a Minecraft.py world everybody on the server co-operates; -Dminecraft_py.requireOp=true limits it to operators
+        if (dev.minecraftpy.Progress.active() && !Boolean.getBoolean("minecraft_py.requireOp")) return true;
         return s.isSingleplayer() || p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
     }
 
@@ -74,6 +76,18 @@ public final class AdminHandler {
                     }
                 }
                 case "spawn" -> spawn(p, o.get("x").getAsDouble(), o.get("y").getAsDouble(), o.get("z").getAsDouble());
+                case "progress" -> send(p, dev.minecraftpy.Progress.message());
+                case "unlock" -> {
+                    String err = dev.minecraftpy.Progress.unlock(o.get("id").getAsString());
+                    if (err != null) log(p, -1, err);
+                    dev.minecraftpy.Progress.broadcast();
+                }
+                case "claim_chunk" -> {
+                    String err = dev.minecraftpy.Progress.claimChunk(o.get("cx").getAsInt(), o.get("cz").getAsInt());
+                    if (err != null) log(p, -1, err);
+                    for (ServerPlayer ap : adminPlayers()) send(ap, ChunkLock.message());
+                    dev.minecraftpy.Progress.broadcast();
+                }
                 case "get_script" -> {
                     String name = o.get("name").getAsString();
                     if (!ScriptStore.validName(name)) {
@@ -84,21 +98,30 @@ public final class AdminHandler {
                     m.addProperty("t", "script");
                     m.addProperty("id", o.get("id").getAsInt());
                     m.addProperty("name", name);
-                    if (ScriptStore.isWorkerScript(name) && !ScriptStore.exists(name)) { ScriptStore.write(name, ScriptStore.read(name)); sendScripts(p); }
-                    m.addProperty("src", ScriptStore.read(name));
+                    if (ScriptStore.isWorkerScript(name) && !ScriptStore.exists(name)) { ScriptStore.write(name, ScriptStore.read(name)); sendScriptsAll(); }
+                    m.addProperty("src", dev.minecraftpy.script.ScriptSync.text(name));
+                    m.addProperty("rev", dev.minecraftpy.script.ScriptSync.rev(name));
                     send(p, m);
                 }
-                case "save" -> {
+                case "edit" -> {
+                    String name = o.get("name").getAsString();
+                    boolean isNew = !ScriptStore.exists(name);
+                    dev.minecraftpy.script.ScriptSync.edit(p, name, o.get("base").getAsInt(), o.get("src").getAsString());
+                    if (isNew && ScriptStore.exists(name)) sendScriptsAll();
+                }
+                case "save" -> { // whole-file write (used when creating a script): last writer wins
                     String name = o.get("name").getAsString();
                     if (!ScriptStore.validName(name)) return;
-                    ScriptStore.write(name, o.get("src").getAsString());
-                    sendScripts(p);
+                    boolean isNew = !ScriptStore.exists(name);
+                    dev.minecraftpy.script.ScriptSync.edit(p, name, dev.minecraftpy.script.ScriptSync.rev(name), o.get("src").getAsString());
+                    if (isNew) sendScriptsAll();
                 }
                 case "delete_script" -> {
                     String name = o.get("name").getAsString();
                     if (!ScriptStore.validName(name)) return;
                     ScriptStore.delete(name);
-                    sendScripts(p);
+                    dev.minecraftpy.script.ScriptSync.delete(name);
+                    sendScriptsAll();
                 }
                 case "run" -> {
                     NpcEntity n = find(o.get("id").getAsInt());
@@ -143,6 +166,7 @@ public final class AdminHandler {
                         log(p, -1, "A script named '" + to + "' already exists.");
                     } else if (ScriptStore.exists(from)) {
                         ScriptStore.rename(from, to);
+                        dev.minecraftpy.script.ScriptSync.rename(from, to);
                         broadcastRename(from, to);
                     }
                 }
@@ -152,7 +176,8 @@ public final class AdminHandler {
                         ScriptSession.stopFor(n, "NPC removed");
                         n.discard();
                         ScriptStore.deleteWorkerScript(n.getNpcName());
-                        sendScripts(p);
+                        dev.minecraftpy.script.ScriptSync.delete(ScriptStore.WORKER_DIR + n.getNpcName().toLowerCase());
+                        sendScriptsAll();
                     }
                 }
                 default -> {
@@ -185,7 +210,7 @@ public final class AdminHandler {
                 log(p, n.getId(), "A worker script named '" + to.toLowerCase() + "' already exists.");
                 return;
             }
-            if (ScriptStore.exists(from)) ScriptStore.rename(from, dest);
+            if (ScriptStore.exists(from)) { ScriptStore.rename(from, dest); dev.minecraftpy.script.ScriptSync.rename(from, dest); }
             for (NpcEntity o : NpcEntity.REGISTRY) if (o.getScriptName().equals(from)) o.setScriptName(dest);
         }
         n.setNpcName(to);
@@ -217,6 +242,7 @@ public final class AdminHandler {
             p.setGameMode(GameType.SPECTATOR);
             sendScripts(p);
             if (ChunkLock.active()) send(p, ChunkLock.message());
+            send(p, dev.minecraftpy.Progress.message());
         } else {
             ADMINS.remove(id);
             GameType prev = PREVIOUS_MODE.remove(id);
@@ -232,6 +258,10 @@ public final class AdminHandler {
 
     private static void spawn(ServerPlayer p, double x, double y, double z) {
         ServerLevel w = (ServerLevel) p.level();
+        if (NpcEntity.REGISTRY.size() >= dev.minecraftpy.Progress.workerLimit()) {
+            log(p, -1, "Worker limit reached (" + dev.minecraftpy.Progress.workerLimit() + "). Unlock more workers in the Unlock Tree.");
+            return;
+        }
         if (!ChunkLock.isUnlocked(x, z)) {
             log(p, -1, "That chunk is locked. NPCs can only be placed in unlocked chunks.");
             return;
@@ -291,6 +321,14 @@ public final class AdminHandler {
         m.addProperty("id", npc.getId());
         m.addProperty("line", line);
         for (ServerPlayer p : adminPlayers()) send(p, m);
+    }
+
+    public static void broadcastAdmins(JsonObject o) {
+        for (ServerPlayer ap : adminPlayers()) send(ap, o);
+    }
+
+    public static void sendScriptsAll() {
+        for (ServerPlayer ap : adminPlayers()) sendScripts(ap);
     }
 
     private static void sendScripts(ServerPlayer p) {

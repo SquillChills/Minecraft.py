@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/redstone",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:compass"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "True North",
+    "description": "Craft a compass from iron and redstone.",
+    "icon": {
+      "id": "minecraft:compass"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

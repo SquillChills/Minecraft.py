@@ -101,6 +101,7 @@ final class Farm {
                     throw new NpcApi.ApiException("cannot plant " + BuiltInRegistries.ITEM.getKey(cand) + " on " + id(w.getBlockState(soil).getBlock())
                             + (state.is(BlockTags.CROPS) ? " - till() it into farmland first" : ""));
                 w.setBlock(above, state, 3);
+                Triggers.placed(n, above, new ItemStack(cand));
                 st.shrink(1);
                 n.inventory.setChanged();
                 w.playSound(null, above, SoundEvents.CROP_PLANTED, SoundSource.BLOCKS, 1f, 1f);

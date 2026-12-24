@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:farm/seeds",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:wheat"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Golden Grain",
+    "description": "Plant seeds on tilled soil and harvest ripe wheat.",
+    "icon": {
+      "id": "minecraft:wheat"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

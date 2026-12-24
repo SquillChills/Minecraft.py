@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/table",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:wooden_sword"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Splinter Blade",
+    "description": "Craft a wooden sword.",
+    "icon": {
+      "id": "minecraft:wooden_sword"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

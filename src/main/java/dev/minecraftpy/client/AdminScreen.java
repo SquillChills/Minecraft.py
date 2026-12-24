@@ -211,12 +211,7 @@ public class AdminScreen extends Screen {
     private void saveCurrent() {
         Doc d = currentDoc();
         if (d == null) return;
-        JsonObject o = new JsonObject();
-        o.addProperty("t", "save");
-        o.addProperty("name", d.name);
-        o.addProperty("src", d.editor.text());
-        AdminState.send(o);
-        d.editor.dirty = false;
+        d.syncTick(true);
     }
 
     private void runSelected() {
@@ -256,6 +251,7 @@ public class AdminScreen extends Screen {
         int key = event.key();
         Doc doc = currentDoc();
         if (dbg++ < 25) dev.minecraftpy.MinecraftPyMod.LOG.info("AdminScreen key={} focused={} doc={} docsOpen={} follow={} sel={}", key, editorFocused, doc != null, docsOpen, AdminState.followId, ClientData.selected);
+        if (unlock.open) return unlock.keyPressed(key);
         if (invId >= 0) {
             if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_E) invId = -1;
             return true;
@@ -307,6 +303,7 @@ public class AdminScreen extends Screen {
             case InputConstants.KEY_Q -> AdminState.targetYaw -= 90f;
             case InputConstants.KEY_E -> AdminState.targetYaw += 90f;
                         case InputConstants.KEY_N -> spawn();
+            case InputConstants.KEY_U -> unlock.toggle();
             default -> {
                 return super.keyPressed(event);
             }
@@ -344,6 +341,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (unlock.open) return unlock.mouseScrolled(x, y, v, InputConstants.isKeyDown(InputConstants.KEY_LSHIFT));
         if (invId >= 0) return true;
         Doc doc = currentDoc();
         if (dockOpen && x >= dockX && y >= TOP_H) {
@@ -362,6 +360,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (unlock.open) return unlock.mouseClicked(event.x(), event.y(), event.isRightMouse() ? 1 : event.isMiddleMouse() ? 2 : 0);
         if (event.isRightMouse()) {
             if (AdminState.followId < 0 && !inUi(event.x(), event.y())) { rotDrag = true; rotAccum = 0; rightDownX = event.x(); rightDownY = event.y(); pinCand = hover; return true; }
             return false;
@@ -496,6 +495,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (unlock.open) return unlock.mouseDragged(event.x(), event.y());
         Doc doc = currentDoc();
         if (invId >= 0) return true;
         if (sbDrag != null) { moveScrollBar(event.y()); return true; }
@@ -543,6 +543,7 @@ public class AdminScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (unlock.open) return unlock.mouseReleased(event.x(), event.y());
         Doc doc = currentDoc();
         if (doc != null) doc.editor.mouseReleased();
         draggingEditor = false;
@@ -614,8 +615,9 @@ public class AdminScreen extends Screen {
 
     @Override
     public void tick() {
-        if (AdminState.followId >= 0 && invId < 0 && !editorFocused && !filterFocused && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
+        if (AdminState.followId >= 0 && invId < 0 && !unlock.open && !editorFocused && !filterFocused && InputConstants.isKeyDown(InputConstants.KEY_ESCAPE)) AdminState.followId = -1;
         syncHands();
+        for (Doc d : ClientData.DOCS.values()) d.syncTick(false); // live co-editing: share local edits, collaborators' edits arrive on their own
         // keep the (spectator) player under the camera so the surrounding chunks stay loaded
         if (++tickCounter % 5 != 0) return;
         double dx = AdminState.fx - sentX, dy = AdminState.fy - sentY, dz = AdminState.fz - sentZ;
@@ -695,10 +697,16 @@ public class AdminScreen extends Screen {
         if (rosterOpen && leftAnim > 0.99f) drawLeftGrip(g);
         if (AdminState.followId < 0) drawCompass(g);
         if (ClientData.npcs.isEmpty()) drawWelcome(g);
-        if (invId >= 0) tip = null;
-        if (tip == null && invId < 0) drawHoverTip(g);
+        if (invId >= 0 || unlock.open) tip = null;
+        if (tip == null && invId < 0 && !unlock.open) drawHoverTip(g);
         drawTip(g);
         if (invId >= 0) drawInventory(g);
+        if (AdminState.followId < 0) {
+            int bxc = (leftW + dockX - M) / 2;
+            if (!unlock.open) unlock.drawButton(g, font, bxc, M, mx, my, h -> btns.add(new Btn(h[0], h[1], h[2], h[3], unlock::toggle)));
+            unlock.drawToasts(g, font, bxc, M + 28);
+        }
+        unlock.render(g, font, mx, my, width, height);
         super.extractRenderState(g);
     }
 
@@ -767,6 +775,7 @@ public class AdminScreen extends Screen {
     }
 
     private int invPoll;
+    private final UnlockPanel unlock = new UnlockPanel();
 
     // ================================================================ scrollbars
 
@@ -1473,6 +1482,7 @@ public class AdminScreen extends Screen {
             return;
         }
         g.text(font, "Workers", cx + 12, cy + 12, Ui.TEXT, false);
+        if (ClientData.restricted()) g.text(font, ClientData.npcs.size() + "/" + ClientData.prog.workerLimit, cx + 12 + font.width("Workers") + 6, cy + 12, Ui.FAINT, false);
         button(g, cx + cw - 46, cy + 8, 22, 18, "+", Ui.GREEN, true, true, this::spawn);
         collapseBtn(g, cx + cw - 20, cy + 10, 0, "Collapse", () -> rosterOpen = false);
         if (Ui.in(mx, my, cx + cw - 46, cy + 8, 22, 18)) tip = "Spawn a worker";
@@ -1615,6 +1625,11 @@ public class AdminScreen extends Screen {
         String shown = bx - dockX - 56 < 36 ? "" : Ui.fit(font, title, bx - dockX - 56);
         g.text(font, shown, dockX + 38, edY + 13, doc != null ? Ui.TEXT : Ui.DIM, false);
         if (doc != null && doc.editor.dirty) Ui.rrect(g, dockX + 38 + font.width(shown) + 5, edY + 14, 5, 5, 2, Ui.AMBER);
+        if (doc != null && !doc.lastBy.isEmpty() && System.currentTimeMillis() - doc.lastByAt < 8000) {
+            String who = Ui.fit(font, doc.lastBy, 70) + " edited";
+            int cxp = dockX + 38 + font.width(shown) + 16;
+            if (cxp + font.width(who) + 12 < bx - 4) Ui.chip(g, font, cxp, edY + 11, who, Ui.PURPLE);
+        }
 
         int ex = dockX + 6, ey = edY + 34, ew = dockW - 12, wh = edH - 34 - 24;
         Ui.well(g, ex, ey, ew, wh);
@@ -1823,7 +1838,9 @@ public class AdminScreen extends Screen {
                         }
                         int tx = x + pad;
 
-                        int sigW = inner - (a.timed ? font.width("TAKES TIME") + 12 : 0);
+                        boolean locked = ClientData.apiLocked(a.name);
+                        String badge = locked ? "LOCKED" : a.timed ? "TAKES TIME" : null;
+                        int sigW = inner - (badge != null ? font.width(badge) + 12 : 0);
                         g.text(font, a.name, tx, cy + 2, 0xFF4EC9B0, false);
                         tx += font.width(a.name);
                         StringBuilder ps = new StringBuilder("(");
@@ -1838,11 +1855,11 @@ public class AdminScreen extends Screen {
                         tx += font.width(pstr);
                         String rs = " -> " + a.returns;
                         if (tx + font.width(rs) <= x + pad + sigW) g.text(font, rs, tx, cy + 2, Ui.FAINT, false);
-                        if (a.timed) {
-                            String t = "TAKES TIME";
-                            int tw = font.width(t) + 6;
-                            g.fill(x + w - pad - 6 - tw, cy + 1, x + w - pad - 6, cy + 11, Ui.alpha(Ui.AMBER, 0x28));
-                            g.text(font, t, x + w - pad - 3 - tw, cy + 2, Ui.AMBER, false);
+                        if (badge != null) {
+                            int bc = locked ? Ui.RED : Ui.AMBER;
+                            int tw = font.width(badge) + 6;
+                            g.fill(x + w - pad - 6 - tw, cy + 1, x + w - pad - 6, cy + 11, Ui.alpha(bc, 0x28));
+                            g.text(font, badge, x + w - pad - 3 - tw, cy + 2, bc, false);
                         }
                         List<String> dl = Ui.wrap(font, a.doc, inner - 8);
                         for (int k = 0; k < dl.size(); k++) g.text(font, dl.get(k), x + pad + 4, cy + 13 + k * 10, Ui.DIM, false);
@@ -2038,12 +2055,14 @@ public class AdminScreen extends Screen {
     private void drawWelcome(GuiGraphicsExtractor g) {
         int w = Math.min(240, dockX - leftW - M - 16);
         if (w < 160) return;
-        int x = (leftW + dockX - M) / 2 - w / 2, y = M + 8;
-        String[] steps = {"1   Press + to spawn a worker", "2   Select it and write its script", "3   Press Run and watch it work"};
+        int x = (leftW + dockX - M) / 2 - w / 2, y = M + 34;
+        boolean prog = ClientData.restricted();
+        String[] steps = prog ? new String[]{"1   Spawn a worker, then write its script", "2   Workers earn advancements = credits", "3   Spend credits in the Unlock Tree"}
+                : new String[]{"1   Press + to spawn a worker", "2   Select it and write its script", "3   Press Run and watch it work"};
         int h = 44 + steps.length * 14 + 32;
         Ui.card(g, x, y, w, h);
         g.text(font, "Welcome, admin", x + 14, y + 14, 0xFFFFFFFF, false);
-        g.text(font, "Program workers to build your base.", x + 14, y + 27, Ui.DIM, false);
+        g.text(font, prog ? "Start by chopping a tree: mine() a log." : "Program workers to build your base.", x + 14, y + 27, Ui.DIM, false);
         for (int i = 0; i < steps.length; i++) g.text(font, steps[i], x + 14, y + 46 + i * 14, Ui.TEXT, false);
         button(g, x + 14, y + h - 28, w - 28, 18, "Spawn your first worker", Ui.GREEN, true, true, this::spawn);
     }

@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:hunt/string",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:bow"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Archer",
+    "description": "Craft a bow from sticks and string.",
+    "icon": {
+      "id": "minecraft:bow"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

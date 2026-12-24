@@ -108,6 +108,42 @@ public final class CodeEditor {
 
     public String text() { return String.join("\n", lines); }
 
+    /** Replaces the text with a collaborator's version but keeps the cursor (and scroll position) where the user was working. */
+    public void applyRemote(String newText) {
+        String old = text();
+        int off = 0;
+        for (int r = 0; r < row && r < lines.size(); r++) off += lines.get(r).length() + 1;
+        off += col;
+        int aoff = 0;
+        for (int r = 0; r < arow && r < lines.size(); r++) aoff += lines.get(r).length() + 1;
+        aoff += acol;
+        int noff = dev.minecraftpy.script.TextMerge.shiftOffset(old, newText, off);
+        int naoff = dev.minecraftpy.script.TextMerge.shiftOffset(old, newText, aoff);
+        lines.clear();
+        for (String l : newText.replace("\r", "").split("\n", -1)) lines.add(l.replace("\t", "    "));
+        if (lines.isEmpty()) lines.add("");
+        int[] c = toRowCol(noff), a = toRowCol(naoff);
+        row = c[0];
+        col = c[1];
+        arow = a[0];
+        acol = a[1];
+        undo.clear();
+        redo.clear();
+        version++;
+        diagDirty = true;
+        closeCompletion();
+    }
+
+    private int[] toRowCol(int offset) {
+        int rem = Math.max(0, offset);
+        for (int r = 0; r < lines.size(); r++) {
+            int len = lines.get(r).length();
+            if (rem <= len) return new int[]{r, rem};
+            rem -= len + 1;
+        }
+        return new int[]{lines.size() - 1, lines.get(lines.size() - 1).length()};
+    }
+
     /** Recently executed lines (line -> millis), set by the screen before render. */
     public java.util.Map<Integer, Long> flash = java.util.Map.of();
 

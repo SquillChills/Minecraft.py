@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/timber",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#minecraft:planks"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Plank You Very Much",
+    "description": "Craft planks from a log.",
+    "icon": {
+      "id": "minecraft:oak_planks"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

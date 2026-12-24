@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_iron",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:diamond_pickaxe"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Diamond Pickaxe",
+    "description": "Craft a diamond pickaxe.",
+    "icon": {
+      "id": "minecraft:diamond_pickaxe"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

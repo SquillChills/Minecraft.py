@@ -1,0 +1,22 @@
+{
+  "criteria": {
+    "start": {
+      "trigger": "minecraft:tick"
+    }
+  },
+  "display": {
+    "title": "Minecraft.py",
+    "description": "Your workers earn advancements for you. Credits buy things in the Unlock Tree.",
+    "icon": {
+      "id": "minecraft:command_block"
+    },
+    "background": "minecraft:gui/advancements/backgrounds/stone",
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "start"
+    ]
+  ]
+}

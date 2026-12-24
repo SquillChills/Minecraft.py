@@ -263,12 +263,16 @@ public final class ScriptSession implements Interpreter.Host {
     public String loadModule(String name) { return ScriptStore.importSource(name); }
 
     @Override
-    public Map<String, Object> globals() { return Map.of("share", ShareStore.DATA); }
+    public Map<String, Object> globals() {
+        return dev.minecraftpy.Progress.has("share") ? Map.of("share", ShareStore.DATA) : Map.of();
+    }
 
     @Override
     public Object callApi(String name, List<Object> args, Map<String, Object> kw, int callLine) {
         // (see stopOnError: when off, failed actions are reported in the console and return None instead of raising)
         ApiSpec.Api api = ApiSpec.get(name);
+        String lock = dev.minecraftpy.Progress.lockReason(name);
+        if (lock != null) throw new PyError("NpcError", lock, callLine); // always raised (even with Halt off): a locked command must not silently do nothing
         JsonObject json = api.bind(args, kw);
         String op = name;
         if (name.equals("wait")) {

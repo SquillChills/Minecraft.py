@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:hunt/beef",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:leather"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Hide and Seek",
+    "description": "Collect leather from a cow.",
+    "icon": {
+      "id": "minecraft:leather"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

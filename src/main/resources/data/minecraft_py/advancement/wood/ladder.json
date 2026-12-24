@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/sticks",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:ladder"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Climb Every Mountain",
+    "description": "Craft a ladder.",
+    "icon": {
+      "id": "minecraft:ladder"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:hunt/chicken",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:feather"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Light as a Feather",
+    "description": "Collect a feather from a chicken.",
+    "icon": {
+      "id": "minecraft:feather"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

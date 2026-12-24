@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/timber",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:apple"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "An Apple a Day",
+    "description": "Break oak leaves until an apple drops.",
+    "icon": {
+      "id": "minecraft:apple"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

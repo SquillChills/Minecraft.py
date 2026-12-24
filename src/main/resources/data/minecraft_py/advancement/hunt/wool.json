@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/shears",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#minecraft:wool"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Shear Luck",
+    "description": "Collect wool from a sheep.",
+    "icon": {
+      "id": "minecraft:white_wool"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

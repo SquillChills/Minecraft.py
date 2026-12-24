@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_iron",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:iron_leggings"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Iron Pants",
+    "description": "Craft iron leggings.",
+    "icon": {
+      "id": "minecraft:iron_leggings"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

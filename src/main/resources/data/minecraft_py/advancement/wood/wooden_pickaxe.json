@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/table",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:wooden_pickaxe"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Tooling Up",
+    "description": "Craft a wooden pickaxe: it is the key to stone.",
+    "icon": {
+      "id": "minecraft:wooden_pickaxe"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

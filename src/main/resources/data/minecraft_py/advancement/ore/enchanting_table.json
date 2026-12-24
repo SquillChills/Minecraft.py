@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/diamond_pickaxe",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:enchanting_table"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Enchanter",
+    "description": "Craft an enchanting table: it needs obsidian, a book and diamonds.",
+    "icon": {
+      "id": "minecraft:enchanting_table"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:hunt/leather",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:leather_chestplate"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Leather Jacket",
+    "description": "Craft a leather tunic.",
+    "icon": {
+      "id": "minecraft:leather_chestplate"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

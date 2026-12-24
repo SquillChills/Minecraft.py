@@ -423,6 +423,7 @@ public final class Actions {
             n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
             n.inventory.removeItemType(item, 1);
             n.level().setBlock(pos, Block.byItem(item).defaultBlockState(), 3);
+            Triggers.placed(n, pos, new ItemStack(item));
             succeed(JsonNull.INSTANCE);
         }
     }
@@ -495,7 +496,10 @@ public final class Actions {
 
         @Override
         protected void run(NpcEntity n) {
-            if (++ticks >= 10) succeed(new com.google.gson.JsonPrimitive(target.isAlive() ? (double) target.getHealth() : 0.0));
+            if (++ticks >= 10) {
+                if (!target.isAlive()) Triggers.killed(n, target);
+                succeed(new com.google.gson.JsonPrimitive(target.isAlive() ? (double) target.getHealth() : 0.0));
+            }
         }
     }
 

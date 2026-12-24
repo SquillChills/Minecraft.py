@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:farm/wheat",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:hay_block"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Hay There",
+    "description": "Craft a hay bale from 9 wheat.",
+    "icon": {
+      "id": "minecraft:hay_block"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/dirt",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:wheat_seeds"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Seed Collector",
+    "description": "Break tall grass until seeds drop.",
+    "icon": {
+      "id": "minecraft:wheat_seeds"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

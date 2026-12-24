@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/timber",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#minecraft:saplings"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Future Forest",
+    "description": "Break leaves until a sapling drops.",
+    "icon": {
+      "id": "minecraft:oak_sapling"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

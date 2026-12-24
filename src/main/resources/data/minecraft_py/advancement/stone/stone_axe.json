@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:stone/cobble",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:stone_axe"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Axe to Grind",
+    "description": "Craft a stone axe.",
+    "icon": {
+      "id": "minecraft:stone_axe"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

@@ -79,6 +79,7 @@ public class NpcEntity extends PathfinderMob {
                 if (st.isEmpty() || !st.is(it)) continue;
                 var food = st.get(net.minecraft.core.component.DataComponents.FOOD);
                 if (food == null) continue;
+                dev.minecraftpy.script.Triggers.ate(this, st.copyWithCount(1));
                 st.shrink(1);
                 foodLevel = Math.min(20, foodLevel + food.nutrition());
                 inventory.setChanged();

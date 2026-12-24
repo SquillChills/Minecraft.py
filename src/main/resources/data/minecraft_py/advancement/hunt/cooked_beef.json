@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:hunt/beef",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:cooked_beef"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Steak Night",
+    "description": "Smelt raw beef in a furnace.",
+    "icon": {
+      "id": "minecraft:cooked_beef"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

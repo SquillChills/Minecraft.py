@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_iron",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:redstone"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Dust Bowl",
+    "description": "Mine redstone ore with an iron pickaxe.",
+    "icon": {
+      "id": "minecraft:redstone"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

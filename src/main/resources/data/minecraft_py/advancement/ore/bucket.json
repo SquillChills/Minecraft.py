@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_iron",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:bucket"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Bucket Brigade",
+    "description": "Craft a bucket from 3 iron ingots.",
+    "icon": {
+      "id": "minecraft:bucket"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

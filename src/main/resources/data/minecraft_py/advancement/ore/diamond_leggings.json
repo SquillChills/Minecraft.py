@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_iron",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:diamond_leggings"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Diamond Pants",
+    "description": "Craft diamond leggings.",
+    "icon": {
+      "id": "minecraft:diamond_leggings"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

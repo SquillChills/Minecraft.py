@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:stone/cobble",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:furnace"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Kiln Time",
+    "description": "Craft a furnace from 8 cobblestone.",
+    "icon": {
+      "id": "minecraft:furnace"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

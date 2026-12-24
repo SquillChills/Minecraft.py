@@ -23,7 +23,7 @@ public class MinecraftPyClient implements ClientModInitializer {
     public void onInitializeClient() {
         if (Boolean.getBoolean("minecraft_py.audit")) { // dev aid: force-load every mixin target to surface apply errors
             Thread t = new Thread(() -> {
-                try { Thread.sleep(20000); org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit(); Object[] vals = net.minecraft.client.gui.screens.worldselection.WorldCreationUiState.SelectedGameMode.values(); MinecraftPyMod.LOG.info("MINECRAFT_PY-AUDIT-OK modes = {} dev = {}", java.util.Arrays.toString(vals), DevMode.DEVELOPER); }
+                try { Thread.sleep(20000); org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit(); Object[] vals = net.minecraft.client.gui.screens.worldselection.WorldCreationUiState.SelectedGameMode.values(); MinecraftPyMod.LOG.info("MINECRAFT_PY-AUDIT-OK modes = {} dev = {}", java.util.Arrays.toString(vals), DevMode.PROGRESSION); }
                 catch (Throwable e) { MinecraftPyMod.LOG.error("MINECRAFT_PY-AUDIT-FAILED", e); }
             });
             t.setDaemon(true); t.start();

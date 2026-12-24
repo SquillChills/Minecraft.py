@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/planks",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#minecraft:wooden_doors"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Open Door Policy",
+    "description": "Craft a wooden door.",
+    "icon": {
+      "id": "minecraft:oak_door"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Arrays;
 
-/** Adds a DEVELOPER constant to the Create World screen's game mode enum (it plays as Creative + admin view). */
+/** Adds PROGRESSION and SANDBOX constants to the Create World screen's game mode enum (both play as Creative + admin view). */
 @Mixin(SelectedGameMode.class)
 public abstract class SelectedGameModeMixin {
     @Shadow
@@ -28,11 +28,14 @@ public abstract class SelectedGameModeMixin {
     }
 
     @Inject(method = "<clinit>", at = @At("TAIL"))
-    private static void minecraft_py$addDeveloper(CallbackInfo ci) {
-        SelectedGameMode dev = minecraft_py$construct("DEVELOPER", $VALUES.length, "developer", GameType.CREATIVE);
-        DevMode.DEVELOPER = dev;
-        SelectedGameMode[] extended = Arrays.copyOf($VALUES, $VALUES.length + 1);
-        extended[extended.length - 1] = dev;
+    private static void minecraft_py$addModes(CallbackInfo ci) {
+        SelectedGameMode prog = minecraft_py$construct("PROGRESSION", $VALUES.length, "progression", GameType.CREATIVE);
+        SelectedGameMode sandbox = minecraft_py$construct("SANDBOX", $VALUES.length + 1, "sandbox", GameType.CREATIVE);
+        DevMode.PROGRESSION = prog;
+        DevMode.SANDBOX = sandbox;
+        SelectedGameMode[] extended = Arrays.copyOf($VALUES, $VALUES.length + 2);
+        extended[extended.length - 2] = prog;
+        extended[extended.length - 1] = sandbox;
         $VALUES = extended;
     }
 }

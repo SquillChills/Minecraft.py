@@ -104,7 +104,7 @@ final class SelfTest {
                 if (tick % 100 == 0) log("waiting: screen=" + (mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName()) + " overlay=" + (mc.gui.overlay() != null));
                 if (mc.level == null && mc.gui.screen() != null && mc.gui.overlay() == null && tick > 80) {
                     log("creating developer world");
-                    DevWorld.pendingNew = true;
+                    DevWorld.pendingNew = "progression".equalsIgnoreCase(System.getProperty("minecraft_py.selftest.mode")) ? DevWorld.Mode.PROGRESSION : DevWorld.Mode.SANDBOX;
                     LevelSettings ls = new LevelSettings("minecraft_py-selftest-" + (System.currentTimeMillis() / 1000), GameType.CREATIVE,
                             new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
                     mc.createWorldOpenFlows().createFreshLevel(ls.levelName(), ls, WorldOptions.defaultWithRandomSeed(),
@@ -317,9 +317,55 @@ final class SelfTest {
             try { var m = mc.gui.screen().getClass().getDeclaredMethod("openInventory", int.class); m.setAccessible(true); m.invoke(mc.gui.screen(), ClientData.selected); } catch (Throwable e) { log("inv " + e); }
         }
         if (t == 95 || t == 255) { Screenshot.grab(mc, false); ui(mc, "invId", -1); }
+        if (t == 110) collabStart(mc);
+        if (t == 140) collabCheck(mc);
+        if (t == 96 || t == 256) unlockToggle(mc, -1);
+        if (t == 98 || t == 258) Screenshot.grab(mc, false);
+        if (t == 99 || t == 259) unlockToggle(mc, 1);
+        if (t == 99 + 3 || t == 259 + 3) Screenshot.grab(mc, false);
+        if (t == 99 + 4 || t == 259 + 4) unlockToggle(mc, -2);
         if (t == 100) { mc.getWindow().setFullscreen(true); log("toggled fullscreen"); }
         if (t == 190) log("ui size " + mc.getWindow().getGuiScaledWidth() + "x" + mc.getWindow().getGuiScaledHeight());
-        if (t == 275) { dumpConsole(); phase = 5; mark = tick; }
+        if (t == 285) { dumpConsole(); phase = 5; mark = tick; }
+    }
+
+    private static String collabName;
+
+    /** Co-editing check: a local edit and a "collaborator's" server-side edit happen at the same moment; both must survive. */
+    private static void collabStart(Minecraft mc) {
+        var d = ClientData.DOCS.get(ClientData.selected);
+        var srv = mc.getSingleplayerServer();
+        if (d == null || srv == null) { log("COLLAB no doc/server"); return; }
+        collabName = d.name;
+        d.editor.insertText("# local edit\n");
+        srv.execute(() -> {
+            var p = srv.getPlayerList().getPlayers().get(0);
+            String cur = dev.minecraftpy.script.ScriptSync.text(collabName);
+            dev.minecraftpy.script.ScriptSync.edit(p, collabName, dev.minecraftpy.script.ScriptSync.rev(collabName), cur + "\n# remote edit");
+        });
+    }
+
+    private static void collabCheck(Minecraft mc) {
+        var d = ClientData.DOCS.get(ClientData.selected);
+        var srv = mc.getSingleplayerServer();
+        if (d == null || srv == null) return;
+        String client = d.editor.text();
+        String server = dev.minecraftpy.script.ScriptSync.text(collabName);
+        log("COLLAB client has both=" + (client.contains("# local edit") && client.contains("# remote edit"))
+                + " server has both=" + (server.contains("# local edit") && server.contains("# remote edit"))
+                + " identical=" + client.equals(server) + " dirty=" + d.editor.dirty);
+    }
+
+    /** Opens / closes the Unlock Tree window; tab >= 0 also switches its tab. */
+    private static void unlockToggle(Minecraft mc, int tab) {
+        try {
+            var f = mc.gui.screen().getClass().getDeclaredField("unlock");
+            f.setAccessible(true);
+            Object panel = f.get(mc.gui.screen());
+            if (tab == -1) { var m = panel.getClass().getDeclaredMethod("toggle"); m.setAccessible(true); m.invoke(panel); }
+            else if (tab == -2) { var o = panel.getClass().getDeclaredField("open"); o.setAccessible(true); o.set(panel, false); }
+            else { var tf = panel.getClass().getDeclaredField("tab"); tf.setAccessible(true); tf.set(panel, tab); }
+        } catch (Throwable e) { log("unlock " + e); }
     }
 
     private static void dumpConsole() {

@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_copper",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:copper_ingot"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Copper Age",
+    "description": "Smelt raw copper into an ingot.",
+    "icon": {
+      "id": "minecraft:copper_ingot"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

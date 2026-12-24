@@ -63,6 +63,9 @@ public final class ChunkLock {
 
     public static boolean active() { return active; }
 
+    /** A copy of the unlocked chunk set (packed ChunkPos longs). */
+    public static java.util.Set<Long> unlockedChunks() { return new java.util.HashSet<>(UNLOCKED); }
+
     public static boolean isUnlocked(int cx, int cz) {
         return !active || UNLOCKED.contains(ChunkPos.pack(cx, cz));
     }

@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:farm/book",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:bookshelf"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Library Card",
+    "description": "Craft a bookshelf.",
+    "icon": {
+      "id": "minecraft:bookshelf"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

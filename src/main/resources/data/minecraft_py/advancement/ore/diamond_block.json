@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/diamond_pickaxe",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:diamond_block"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Block of Diamonds",
+    "description": "Craft a block of diamond from 9 diamonds.",
+    "icon": {
+      "id": "minecraft:diamond_block"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

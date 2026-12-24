@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/planks",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:crafting_table"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Workbench",
+    "description": "Craft a crafting table. Bigger recipes need one within 6 blocks.",
+    "icon": {
+      "id": "minecraft:crafting_table"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

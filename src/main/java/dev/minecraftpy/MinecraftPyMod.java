@@ -45,24 +45,39 @@ public class MinecraftPyMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             AdminHandler.server = server;
             ScriptStore.init(server);
+            dev.minecraftpy.script.ScriptSync.reset();
+            if (DevWorld.pendingNew == DevWorld.Mode.NONE && !DevWorld.isDeveloper(server)) { // dedicated servers: -Dminecraft_py.mode=progression|sandbox
+                String m = System.getProperty("minecraft_py.mode", "");
+                if (m.equalsIgnoreCase("progression")) DevWorld.pendingNew = DevWorld.Mode.PROGRESSION;
+                else if (m.equalsIgnoreCase("sandbox")) DevWorld.pendingNew = DevWorld.Mode.SANDBOX;
+            }
             dev.minecraftpy.script.ShareStore.load(server);
-            if (DevWorld.pendingNew) DevWorld.mark(server);
-            DevWorld.pendingNew = false;
+            if (DevWorld.pendingNew != DevWorld.Mode.NONE) DevWorld.mark(server, DevWorld.pendingNew);
+            DevWorld.pendingNew = DevWorld.Mode.NONE;
             ChunkLock.load(server);
+            Progress.load(server);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             if (DevWorld.isDeveloper(server)) {
                 AdminHandler.send(handler.getPlayer(), AdminHandler.devMessage());
                 if (ChunkLock.active()) ChunkLock.ensureInitial(handler.getPlayer(), true);
+                if (ChunkLock.active() && !ChunkLock.isUnlocked(handler.getPlayer().getX(), handler.getPlayer().getZ())) { // late joiners start inside the unlocked land
+                    var to = ChunkLock.clamp(handler.getPlayer().position(), 4);
+                    handler.getPlayer().connection.teleport(to.x, to.y, to.z, handler.getPlayer().getYRot(), handler.getPlayer().getXRot());
+                }
                 AdminHandler.send(handler.getPlayer(), ChunkLock.message());
+                AdminHandler.send(handler.getPlayer(), Progress.message());
             }
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ScriptSession.stopAll();
             dev.minecraftpy.script.ShareStore.unload();
             ChunkLock.unload();
+            Progress.unload();
         });
         ServerTickEvents.END_SERVER_TICK.register(AdminHandler::tick);
+        ServerTickEvents.END_SERVER_TICK.register(Progress::tick);
+        ServerTickEvents.END_SERVER_TICK.register(dev.minecraftpy.script.Triggers::sweep);
         ServerTickEvents.END_SERVER_TICK.register(dev.minecraftpy.script.ShareStore::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> AdminHandler.onDisconnect(handler.getPlayer()));
     }

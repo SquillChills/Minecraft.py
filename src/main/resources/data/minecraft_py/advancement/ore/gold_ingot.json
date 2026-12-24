@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:ore/raw_gold",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:gold_ingot"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Golden Touch",
+    "description": "Smelt raw gold into an ingot.",
+    "icon": {
+      "id": "minecraft:gold_ingot"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

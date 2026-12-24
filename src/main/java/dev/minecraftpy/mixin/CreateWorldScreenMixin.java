@@ -10,14 +10,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Remembers whether the world being created uses the Developer game mode. */
+/** Remembers which Minecraft.py mode (if any) the world being created uses. */
 @Mixin(CreateWorldScreen.class)
 public abstract class CreateWorldScreenMixin {
     @Shadow
     public abstract WorldCreationUiState getUiState();
 
     @Inject(method = "onCreate", at = @At("HEAD"))
-    private void minecraft_py$rememberDeveloper(CallbackInfo ci) {
-        DevWorld.pendingNew = getUiState().getGameMode() == DevMode.DEVELOPER;
+    private void minecraft_py$rememberMode(CallbackInfo ci) {
+        var mode = getUiState().getGameMode();
+        DevWorld.pendingNew = mode == DevMode.PROGRESSION ? DevWorld.Mode.PROGRESSION : mode == DevMode.SANDBOX ? DevWorld.Mode.SANDBOX : DevWorld.Mode.NONE;
     }
 }

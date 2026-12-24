@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:stone/furnace",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:raw_copper"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Copper Top",
+    "description": "Mine copper ore.",
+    "icon": {
+      "id": "minecraft:raw_copper"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

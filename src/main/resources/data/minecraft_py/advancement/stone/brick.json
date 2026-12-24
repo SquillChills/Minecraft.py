@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:stone/clay",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:brick"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Brickwork",
+    "description": "Smelt a clay ball into a brick.",
+    "icon": {
+      "id": "minecraft:brick"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

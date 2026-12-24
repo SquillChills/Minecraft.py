@@ -25,11 +25,71 @@ public final class ClientData {
     public static final class Doc {
         public String name;
         public final CodeEditor editor;
+        /** Live co-editing: the text and revision the server last confirmed, and the edit currently waiting for its reply. */
+        String synced;
+        int syncedRev;
+        boolean inflight;
+        long sentAt, changedAt;
+        String lastSeen;
+        /** The collaborator who last changed this script, and when. */
+        public String lastBy = "";
+        public long lastByAt;
 
-        Doc(String name, String src) {
+        Doc(String name, String src, int rev) {
             this.name = name;
             this.editor = new CodeEditor(src);
+            this.synced = src;
+            this.lastSeen = src;
+            this.syncedRev = rev;
         }
+
+        /** Sends local changes to the server once the user paused typing (or at once with {@code force}). */
+        public void syncTick(boolean force) {
+            String now = editor.text();
+            long t = System.currentTimeMillis();
+            if (!now.equals(lastSeen)) { lastSeen = now; changedAt = t; }
+            editor.dirty = !now.equals(synced);
+            if (!editor.dirty) return;
+            if (inflight && !force && t - sentAt < 2500) return;
+            if (!force && t - changedAt < 140) return;
+            JsonObject o = new JsonObject();
+            o.addProperty("t", "edit");
+            o.addProperty("name", name);
+            o.addProperty("base", syncedRev);
+            o.addProperty("src", now);
+            AdminState.send(o);
+            inflight = true;
+            sentAt = t;
+            sentText = now;
+        }
+
+        String sentText = "";
+
+        void remote(int rev, String incoming, String by) {
+            if (rev < syncedRev) return;
+            String ours = editor.text();
+            String merged = ours.equals(synced) ? incoming : dev.minecraftpy.script.TextMerge.merge(synced, incoming, ours);
+            if (!merged.equals(ours)) editor.applyRemote(merged);
+            synced = incoming;
+            syncedRev = rev;
+            inflight = false;
+            lastSeen = editor.text();
+            editor.dirty = !lastSeen.equals(synced);
+            if (!by.isEmpty() && !by.equals(selfName())) { lastBy = by; lastByAt = System.currentTimeMillis(); }
+        }
+
+        void acked(int rev) {
+            if (!inflight) return;
+            synced = sentText;
+            syncedRev = rev;
+            inflight = false;
+            editor.dirty = !editor.text().equals(synced);
+        }
+    }
+
+    static String selfName() {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        return mc.player == null ? "" : mc.player.getGameProfile().name();
     }
 
     public static volatile List<NpcInfo> npcs = new ArrayList<>();
@@ -58,6 +118,36 @@ public final class ClientData {
     /** Unlocked chunks (only meaningful when {@link #lockActive}). */
     public static volatile Set<Long> chunks = new HashSet<>();
     public static volatile boolean lockActive;
+
+    // ---------------------------------------------------------------- progression (Unlock Tree)
+    public record Goal(String id, String title, String desc, String type, String icon, int reward, boolean done) {}
+    public record Claim(int cx, int cz, String biome) {}
+    /** A "+N credits" notice that fades out near the top of the screen. */
+    public record Earned(int amount, String title, long at) {}
+
+    public static final class Prog {
+        /** "progression", "sandbox" or "none" (not a Minecraft.py world / not received yet). */
+        public String mode = "none";
+        public int credits, workerLimit = -1, permits = -1;
+        public final Set<String> unlocked = new HashSet<>();
+        public final List<Claim> claimable = new ArrayList<>();
+        public final List<Goal> goals = new ArrayList<>();
+    }
+
+    public static volatile Prog prog = new Prog();
+    public static final java.util.concurrent.ConcurrentLinkedDeque<Earned> EARNED = new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    /** Progression worlds restrict commands, workers and land; Sandbox and plain worlds do not. */
+    public static boolean restricted() { return "progression".equals(prog.mode); }
+
+    public static boolean nodeUnlocked(String id) { return !restricted() || prog.unlocked.contains(id); }
+
+    /** True if the script command is still locked behind an unlock. */
+    public static boolean apiLocked(String api) {
+        if (!restricted()) return false;
+        var n = dev.minecraftpy.UnlockTree.forApi(api);
+        return n != null && !prog.unlocked.contains(n.id());
+    }
 
     private ClientData() {}
 
@@ -96,6 +186,8 @@ public final class ClientData {
         selected = -1;
         chunks = new HashSet<>();
         lockActive = false;
+        prog = new Prog();
+        EARNED.clear();
     }
 
     public static void handle(String json) {
@@ -143,6 +235,14 @@ public final class ClientData {
                 for (int i = 0; i < equip.length; i++) equip[i] = stackOf(eq.get(i));
                 INV.put(o.get("id").getAsInt(), new Inv(slots, equip));
             }
+            case "doc" -> {
+                String name = o.get("name").getAsString();
+                for (Doc d : DOCS.values()) if (d.name.equals(name)) d.remote(o.get("rev").getAsInt(), o.get("src").getAsString(), o.get("by").getAsString());
+            }
+            case "ack" -> {
+                String name = o.get("name").getAsString();
+                for (Doc d : DOCS.values()) if (d.name.equals(name)) d.acked(o.get("rev").getAsInt());
+            }
             case "renamed" -> {
                 String from = o.get("from").getAsString(), to = o.get("to").getAsString();
                 for (Doc d : DOCS.values()) if (d.name.equals(from)) d.name = to;
@@ -150,7 +250,7 @@ public final class ClientData {
             case "script" -> {
                 int id = o.get("id").getAsInt();
                 Doc old = DOCS.get(id);
-                if (old == null || !old.editor.dirty) DOCS.put(id, new Doc(o.get("name").getAsString(), o.get("src").getAsString()));
+                if (old == null || !old.editor.dirty) DOCS.put(id, new Doc(o.get("name").getAsString(), o.get("src").getAsString(), o.has("rev") ? o.get("rev").getAsInt() : 0));
             }
             case "chunks" -> {
                 Set<Long> set = new HashSet<>();
@@ -161,6 +261,28 @@ public final class ClientData {
                 }
                 chunks = set;
                 lockActive = true;
+            }
+            case "progress" -> {
+                Prog p = new Prog();
+                p.mode = o.get("mode").getAsString();
+                p.credits = o.get("credits").getAsInt();
+                p.workerLimit = o.get("workerLimit").getAsInt();
+                p.permits = o.get("permits").getAsInt();
+                for (JsonElement e : o.getAsJsonArray("unlocked")) p.unlocked.add(e.getAsString());
+                for (JsonElement e : o.getAsJsonArray("claimable")) {
+                    JsonArray c = e.getAsJsonArray();
+                    p.claimable.add(new Claim(c.get(0).getAsInt(), c.get(1).getAsInt(), c.get(2).getAsString()));
+                }
+                for (JsonElement e : o.getAsJsonArray("goals")) {
+                    JsonObject g = e.getAsJsonObject();
+                    p.goals.add(new Goal(g.get("id").getAsString(), g.get("title").getAsString(), g.get("desc").getAsString(), g.get("type").getAsString(),
+                            g.get("icon").getAsString(), g.get("reward").getAsInt(), g.get("done").getAsBoolean()));
+                }
+                prog = p;
+            }
+            case "earned" -> {
+                EARNED.addLast(new Earned(o.get("amount").getAsInt(), o.get("title").getAsString(), System.currentTimeMillis()));
+                while (EARNED.size() > 4) EARNED.pollFirst();
             }
             case "dev" -> AdminState.developer = true;
             default -> {

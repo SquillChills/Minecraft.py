@@ -1,6 +1,8 @@
 {
-  "selectWorld.gameMode.developer": "Developer",
-  "selectWorld.gameMode.developer.info": "Creative world with the Minecraft.py isometric view and Python-scripted NPCs.",
+  "selectWorld.gameMode.progression": "Progression",
+  "selectWorld.gameMode.progression.info": "Minecraft.py: start with one worker and a few commands. Workers earn advancements, which pay for new commands, workers and land in the Unlock Tree.",
+  "selectWorld.gameMode.sandbox": "Sandbox",
+  "selectWorld.gameMode.sandbox.info": "Minecraft.py: every command, worker and chunk is unlocked and free. Just script.",
   "entity.minecraft_py.npc": "NPC Worker",
   "key.minecraft_py.toggle": "Toggle Admin View",
   "key.categories.minecraft_py": "Minecraft.py"

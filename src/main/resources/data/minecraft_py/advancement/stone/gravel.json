@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:wood/dirt",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:gravel"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Gravel Pit",
+    "description": "Dig up some gravel.",
+    "icon": {
+      "id": "minecraft:gravel"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}

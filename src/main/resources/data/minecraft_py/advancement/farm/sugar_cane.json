@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft_py:farm/wheat",
+  "criteria": {
+    "get_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:sugar_cane"
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "title": "Sweet Reeds",
+    "description": "Harvest sugar cane near water.",
+    "icon": {
+      "id": "minecraft:sugar_cane"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false
+  },
+  "requirements": [
+    [
+      "get_item"
+    ]
+  ]
+}
