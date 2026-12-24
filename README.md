@@ -300,6 +300,7 @@ Developer aids (JVM properties):
 |---|---|
 | `-Dminecraft_py.selftest=true` | Creates a world, spawns a worker, runs a test script, saves screenshots to `run/screenshots` and quits. Logs `SELFTEST ...` lines to `run/logs/latest.log`. |
 | `-Dminecraft_py.selftest.ui=true` | UI tour: screenshots of every panel at default size and fullscreen. |
+| `-Dminecraft_py.selftest.guiscale=N` | GUI scale for the UI tour (3 gives roomier screenshots). |
 | `-Dminecraft_py.selftest.mode=progression` | Run the self-test in a Progression world (default is Sandbox). |
 | `-Dminecraft_py.selftest.script=<path>` | Run this script instead of the built-in test. |
 | `-Dminecraft_py.selftest.kit=true` | Give the worker a kit and nearby blocks so every API can be exercised. |

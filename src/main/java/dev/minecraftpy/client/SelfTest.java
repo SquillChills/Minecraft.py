@@ -306,8 +306,13 @@ final class SelfTest {
     }
 
     /** -Dminecraft_py.selftest.ui=true: screenshots of every panel at the default window size, then maximized. */
+    /** Set during the UI tour so screenshots of the Unlock Tree are not covered by a hover tooltip. */
+    static boolean hideMouse;
+
     private static void uiTour(Minecraft mc, int t) {
+        hideMouse = true;
         if (mc.gui.screen() == null) return;
+        if (t == 1 && Integer.getInteger("minecraft_py.selftest.guiscale") != null) { mc.options.guiScale().set(Integer.getInteger("minecraft_py.selftest.guiscale")); mc.resizeGui(); }
         if (t == 30) log("ui size " + mc.getWindow().getGuiScaledWidth() + "x" + mc.getWindow().getGuiScaledHeight());
         if (t == 40 || t == 200) Screenshot.grab(mc, false);
         if (t == 50 || t == 210) ui(mc, "docsOpen", true);
@@ -319,8 +324,8 @@ final class SelfTest {
             try { var m = mc.gui.screen().getClass().getDeclaredMethod("openInventory", int.class); m.setAccessible(true); m.invoke(mc.gui.screen(), ClientData.selected); } catch (Throwable e) { log("inv " + e); }
         }
         if (t == 95 || t == 255) { Screenshot.grab(mc, false); ui(mc, "invId", -1); }
-        if (t == 110) collabStart(mc);
-        if (t == 140) collabCheck(mc);
+        if (t == 110 && Integer.getInteger("minecraft_py.selftest.guiscale") == null) collabStart(mc);
+        if (t == 140 && Integer.getInteger("minecraft_py.selftest.guiscale") == null) collabCheck(mc);
         if (t == 96 || t == 256) unlockToggle(mc, -1);
         if (t == 98 || t == 258) Screenshot.grab(mc, false);
         if (t == 99 || t == 259) unlockToggle(mc, 1);

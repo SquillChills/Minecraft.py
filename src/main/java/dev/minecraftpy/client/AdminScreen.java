@@ -661,6 +661,7 @@ public class AdminScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g) {
         mx = (int) minecraft.mouseHandler.getScaledXPos(minecraft.getWindow());
         my = (int) minecraft.mouseHandler.getScaledYPos(minecraft.getWindow());
+        if (SelfTest.hideMouse) { mx = -1; my = -1; }
         layout();
         syncTextInput();
         updateCamera();

@@ -113,6 +113,7 @@ final class UnlockPanel {
 
     void render(GuiGraphicsExtractor g, Font font, int mx, int my, int sw, int sh) {
         if (!open) return;
+        if (SelfTest.hideMouse) { mx = -1; my = -1; }
         layout(sw, sh);
         clampScroll();
         nodeHits.clear();
