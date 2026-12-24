@@ -128,7 +128,15 @@ final class UnlockPanel {
         boolean restricted = ClientData.restricted();
         g.text(font, restricted ? "Unlock Tree" : "Territory", px + 14, py + 11, 0xFFFFFFFF, false);
         String mode = restricted ? "Progression" : "Sandbox";
-        Ui.chip(g, font, px + 14 + font.width(restricted ? "Unlock Tree" : "Territory") + 10, py + 9, mode, restricted ? Ui.ACCENT : Ui.GREEN);
+        int chipW = Ui.chip(g, font, px + 14 + font.width(restricted ? "Unlock Tree" : "Territory") + 10, py + 9, mode, restricted ? Ui.ACCENT : Ui.GREEN);
+        // "Advancements" button: opens the vanilla advancements screen, where the credits come from
+        String advTxt = "Advancements";
+        int abW = font.width(advTxt) + 16, abX = px + 14 + font.width(restricted ? "Unlock Tree" : "Territory") + 10 + chipW + 10;
+        boolean ah = Ui.in(mx, my, abX, py + 6, abW, 16);
+        Ui.rrect(g, abX, py + 6, abW, 16, 8, ah ? Ui.alpha(Ui.ACCENT, 0x55) : Ui.alpha(Ui.ACCENT, 0x2A));
+        g.text(font, advTxt, abX + 8, py + 10, ah ? 0xFFFFFFFF : Ui.ACCENT, false);
+        actionBoxes.add(new int[]{abX, py + 6, abW, 16});
+        actions.add(UnlockPanel::openAdvancements);
         boolean xh = Ui.in(mx, my, px + pw - 22, py + 7, 14, 14);
         g.text(font, "x", px + pw - 18, py + 11, xh ? Ui.RED : Ui.FAINT, false);
         actionBoxes.add(new int[]{px + pw - 22, py + 7, 14, 14});
@@ -406,6 +414,12 @@ final class UnlockPanel {
         int ly = y + 21;
         for (String l : lines) { g.text(font, l, x + 8, ly, Ui.DIM, false); ly += 10; }
         g.text(font, Ui.fit(font, status, w - 16), x + 8, y + h - 14, sc, false);
+    }
+
+    private static void openAdvancements() {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.getConnection() == null) return;
+        mc.gui.setScreen(new net.minecraft.client.gui.screens.advancements.AdvancementsScreen(mc.getConnection().getAdvancements(), mc.gui.screen()));
     }
 
     // ------------------------------------------------------------------ input

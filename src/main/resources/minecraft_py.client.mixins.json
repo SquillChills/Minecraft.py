@@ -15,7 +15,8 @@
     "ClientLevelMixin",
     "LightEngineMixin",
     "GuiMixin",
-    "GameRendererMixin"
+    "GameRendererMixin",
+    "RecipeToastMixin"
   ],
   "injectors": {
     "defaultRequire": 1
