@@ -13,6 +13,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -61,6 +68,55 @@ final class Farm {
         @Override
         protected void run(NpcEntity n) {
             if (--left <= 0) succeed(res);
+        }
+    }
+
+    /** Casts a rod at water, waits for a bite, then puts the vanilla fishing loot into the inventory. */
+    static final class Fish extends NpcAction {
+        private final BlockPos pos;
+        private int left;
+
+        Fish(BlockPos pos) { this.pos = pos; }
+
+        @Override
+        protected void init(NpcEntity n) {
+            try {
+                reach(n, pos);
+                ServerLevel w = (ServerLevel) n.level();
+                if (!n.getMainHandItem().is(Items.FISHING_ROD)) throw new NpcApi.ApiException("equip a fishing rod first - equip(\"fishing_rod\")");
+                if (!w.getFluidState(pos).is(FluidTags.WATER)) throw new NpcApi.ApiException("that is not water");
+                if (!w.getBlockState(pos.above()).isAir()) throw new NpcApi.ApiException("the water must be open to the sky above - something is covering it");
+                left = 100 + n.getRandom().nextInt(200);
+                n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+                w.playSound(null, pos, SoundEvents.FISHING_BOBBER_THROW, SoundSource.NEUTRAL, 0.5f, 1f);
+            } catch (NpcApi.ApiException e) {
+                fail(e.getMessage());
+            }
+        }
+
+        @Override
+        protected void run(NpcEntity n) {
+            if (--left > 0) return;
+            ServerLevel w = (ServerLevel) n.level();
+            LootParams lp = new LootParams.Builder(w)
+                    .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                    .withParameter(LootContextParams.TOOL, n.getMainHandItem())
+                    .withParameter(LootContextParams.THIS_ENTITY, n)
+                    .withLuck(0f)
+                    .create(LootContextParamSets.FISHING);
+            LootTable table = w.getServer().reloadableRegistries().getLootTable(BuiltInLootTables.FISHING);
+            Map<String, Integer> got = new TreeMap<>();
+            for (ItemStack d : table.getRandomItems(lp)) {
+                got.merge(BuiltInRegistries.ITEM.getKey(d.getItem()).toString(), d.getCount(), Integer::sum);
+                ItemStack rest = n.inventory.addItem(d.copy());
+                if (!rest.isEmpty()) Block.popResource(w, n.blockPosition(), rest);
+            }
+            n.inventory.setChanged();
+            n.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+            w.playSound(null, pos, SoundEvents.FISHING_BOBBER_SPLASH, SoundSource.NEUTRAL, 0.5f, 1f);
+            JsonObject o = new JsonObject();
+            got.forEach(o::addProperty);
+            succeed(o);
         }
     }
 

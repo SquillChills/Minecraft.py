@@ -179,6 +179,7 @@ prefix (`npc.goto(...)`) still works. Positions can also be passed as one tuple:
 | `till(x, y, z)` | Turn dirt, grass or a path block into farmland. Needs a hoe equipped (`equip("*_hoe")`). |
 | `plant(x, y, z, seed)` | Plant a seed, crop or sapling from the inventory on the soil block at `(x, y, z)`. |
 | `harvest(x, y, z)` | Harvest the fully grown crop on that soil block (or the crop itself). Raises `NpcError` while still growing. Drops fall to the ground; use `pickup()`. Returns `{item: count}`. |
+| `fish(x, y, z)` | Cast a fishing rod (`equip("fishing_rod")`) at an open water block within reach, wait 5-15 s for a bite, and collect the vanilla fishing loot into the inventory. Returns `{item: count}`. Unlocked by "Angling". |
 | `use(x, y, z)` | Use the equipped item on a block: bone meal, flint and steel, buckets, placing blocks... |
 | `interact(x, y, z)` | Right-click a block with an empty hand: doors, trapdoors, gates, buttons, levers. |
 | `drop(item, count=None)` | Drop items on the ground (everything of that item if `count` is omitted). Returns how many. |

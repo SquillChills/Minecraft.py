@@ -281,6 +281,7 @@ final class SelfTest {
         var it = net.minecraft.world.item.Items.class;
         np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_HOE));
         np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+        np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.FISHING_ROD));
         np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHEAT_SEEDS, 8));
         np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 8));
         np.inventory.addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 2));
@@ -292,6 +293,7 @@ final class SelfTest {
             lv.setBlock(b.offset(dx, -1, dz), net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(), 2);
             for (int dy = 0; dy <= 4; dy++) lv.setBlock(b.offset(dx, dy, dz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
         }
+        lv.setBlock(b.offset(2, -1, 2), net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), 3);
         lv.setBlock(b.east(), net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState(), 3);
         lv.setBlock(b.north(), net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
         lv.setBlock(b.west(), net.minecraft.world.level.block.Blocks.LEVER.defaultBlockState(), 3);

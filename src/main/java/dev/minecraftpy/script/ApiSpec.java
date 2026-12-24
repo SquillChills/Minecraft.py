@@ -167,6 +167,7 @@ public final class ApiSpec {
         api("Work", "till", "x:n, y:n, z:n", "None", true, "Turn the dirt, grass or path block at (x, y, z) into farmland (coarse dirt becomes dirt). Needs a hoe equipped - equip(\"*_hoe\").");
         api("Work", "plant", "x:n, y:n, z:n, seed:s", "None", true, "Plant a seed, crop or sapling from the inventory on the block at (x, y, z) - the soil, e.g. tilled farmland. seed may contain *.");
         api("Work", "harvest", "x:n, y:n, z:n", "dict", true, "Harvest the fully grown crop on the soil block at (x, y, z) (or the crop block itself). The drops fall to the ground: pickup() collects them. Raises NpcError while it is still growing.");
+        api("Work", "fish", "x:n, y:n, z:n", "dict", true, "Cast the fishing rod at the water block (x, y, z) and wait for a bite (5-15 seconds). Needs a fishing rod equipped - equip(\"fishing_rod\") - and open water within reach. The catch goes into the inventory; returns what was caught, e.g. {\"minecraft:cod\": 1}.");
         api("Work", "use", "x:n, y:n, z:n", "None", true, "Use the equipped item on the block at (x, y, z): bone meal, flint and steel, buckets, placing a block, ...");
         api("Work", "interact", "x:n, y:n, z:n", "None", true, "Right-click the block at (x, y, z) with an empty hand: open doors, trapdoors and gates, press buttons, flip levers.");
         api("Work", "drop", "item:s, count:n?", "int", false, "Drop items from the inventory onto the ground (everything of that item if count is omitted). Returns how many were dropped.");

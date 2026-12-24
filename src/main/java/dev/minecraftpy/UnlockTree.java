@@ -56,6 +56,7 @@ public final class UnlockTree {
         node("land2", "Land Claim II", "Two more chunk permits.", 5, "minecraft:dirt", 3, 4, r("land1"), r(), 0, 2);
         // tier 4
         node("interact", "Redstone Hands", "Use items and interact with blocks: levers, buttons, doors, buckets.", 3, "minecraft:lever", 4, 0, r("place"), r("use", "interact"), 0, 0);
+        node("fishing", "Angling", "Cast a fishing rod into water and reel in fish, treasure and junk.", 3, "minecraft:fishing_rod", 4, 1, r("farming"), r("fish"), 0, 0);
         node("workers3", "Third Worker", "Raises the worker limit to 3.", 6, "minecraft:armor_stand", 4, 2, r("workers2"), r(), 3, 0);
         node("comms", "Teamwork", "Workers can list each other and send messages.", 5, "minecraft:writable_book", 4, 3, r("workers2"), r("workers", "send", "receive"), 0, 0);
         node("land3", "Land Claim III", "Three more chunk permits.", 8, "minecraft:podzol", 4, 4, r("land2"), r(), 0, 3);

@@ -96,6 +96,7 @@ public final class NpcApi {
             case "till" -> { BlockPos p = pos(a); yield new Farm.Do(8, (n, w) -> Farm.till(n, w, p)); }
             case "plant" -> { BlockPos p = pos(a); String sd = s(a, "seed"); yield new Farm.Do(8, (n, w) -> Farm.plant(n, w, p, sd)); }
             case "harvest" -> { BlockPos p = pos(a); yield new Farm.Do(8, (n, w) -> Farm.harvest(n, w, p)); }
+            case "fish" -> { BlockPos p = pos(a); yield new Farm.Fish(p); }
             case "use" -> { BlockPos p = pos(a); yield new Farm.Do(6, (n, w) -> Farm.use(n, w, p)); }
             case "interact" -> { BlockPos p = pos(a); yield new Farm.Do(6, (n, w) -> Farm.interact(n, w, p)); }
             case "smelt" -> new Farm.Smelt(s(a, "item"), has(a, "count") ? Math.max(1, Math.min(64, i(a, "count"))) : 1);

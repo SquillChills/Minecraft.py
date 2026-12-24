@@ -345,7 +345,7 @@ public final class ScriptSession implements Interpreter.Host {
                 }
                 return l;
             }
-            case "harvest", "pickup", "smelt" -> {
+            case "harvest", "pickup", "smelt", "fish" -> {
                 Map<Object, Object> m = new LinkedHashMap<>();
                 for (var en : e.getAsJsonObject().entrySet()) m.put(en.getKey(), en.getValue().getAsLong());
                 return m;
