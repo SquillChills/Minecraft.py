@@ -440,7 +440,30 @@ public final class CodeEditor {
 
     // ================================================================ render
 
+    /** Text zoom shared by every script editor (Ctrl+scroll changes it). */
+    public static float scale = 1f;
+    private int ox, oy; // screen origin of the editor; mouse positions are mapped from screen to the scaled editor space
+
+    private double vx(double mx) { return ox + (mx - ox) / scale; }
+
+    private double vy(double my) { return oy + (my - oy) / scale; }
+
     public void render(GuiGraphicsExtractor g, Font f, int x, int y, int w, int h, boolean focused, int runLine, int errLine, String errMsg) {
+        ox = x;
+        oy = y;
+        if (scale == 1f) {
+            renderScaled(g, f, x, y, w, h, focused, runLine, errLine, errMsg);
+            return;
+        }
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.pose().translate(-x, -y);
+        renderScaled(g, f, x, y, Math.round(w / scale), Math.round(h / scale), focused, runLine, errLine, errMsg);
+        g.pose().popMatrix();
+    }
+
+    private void renderScaled(GuiGraphicsExtractor g, Font f, int x, int y, int w, int h, boolean focused, int runLine, int errLine, String errMsg) {
         bx = x; by = y; bw = w; bh = h;
         rebuildCache();
         long now = System.currentTimeMillis();
@@ -885,11 +908,13 @@ public final class CodeEditor {
     // ================================================================ input
 
     public boolean containsPoint(double mx, double my) {
-        return Ui.in(mx, my, bx, by, bw, bh);
+        return Ui.in(vx(mx), vy(my), bx, by, bw, bh);
     }
 
     public boolean mouseClicked(double mx, double my, boolean shift, int clicks, Font f) {
         if (!containsPoint(mx, my)) return false;
+        mx = vx(mx);
+        my = vy(my);
         closeCompletion();
         // scrollbar
         int totalH = lines.size() * LH;
@@ -942,6 +967,8 @@ public final class CodeEditor {
     }
 
     public boolean mouseDragged(double mx, double my, Font f) {
+        mx = vx(mx);
+        my = vy(my);
         if (draggingBar) {
             dragBar(my);
             return true;
@@ -967,12 +994,16 @@ public final class CodeEditor {
 
     /** Content follows the drag: dragging down/right reveals content above/left. */
     public void scrollBy(int dx, int dy) {
-        scrollX = Math.max(0, scrollX - dx);
-        scrollY = Math.max(0, scrollY - dy);
+        scrollX = Math.max(0, scrollX - Math.round(dx / scale));
+        scrollY = Math.max(0, scrollY - Math.round(dy / scale));
     }
 
     public boolean mouseScrolled(double mx, double my, double v, boolean shift) {
         if (!containsPoint(mx, my)) return false;
+        if (InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL)) {
+            scale = Math.max(0.6f, Math.min(2.5f, Math.round((scale + (float) Math.signum(v) * 0.1f) * 10f) / 10f));
+            return true;
+        }
         if (shift) scrollX = Math.max(0, scrollX - (int) (v * 30));
         else scrollY = Math.max(0, scrollY - (int) (v * LH * 3));
         return true;
