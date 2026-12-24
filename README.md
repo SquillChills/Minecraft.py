@@ -20,6 +20,8 @@ smelting, farming, fishing, combat and an entire workforce, earning the right to
 Minecraft's own advancements.
 
 > **Alpha software.** Expect rough edges, missing features and breaking changes between releases.
+>
+> **Multiplayer note:** in a Minecraft.py world every player on the server is an admin by default and can run scripts. Start the server with `-Dminecraft_py.requireOp=true` if you only want operators to have access.
 
 ## Contents
 
@@ -328,6 +330,10 @@ To add a worker API: declare it in `ApiSpec`, implement it in `NpcApi`, convert 
 - More language features (classes, sets, `with`, ...)
 - More advancement goals and unlock tree nodes
 
+## Contributing
+
+Issues and pull requests are welcome. Please build and, for gameplay changes, run the self-test (see above) before sending a PR.
+
 ## License
 
-MIT
+[MIT](LICENSE). Minecraft.py is an unofficial fan project and is not affiliated with or endorsed by Mojang Studios or Microsoft. *Minecraft* is a trademark of Mojang Studios; screenshots show the unmodified game.

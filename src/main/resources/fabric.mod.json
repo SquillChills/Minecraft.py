@@ -4,7 +4,12 @@
   "version": "${version}",
   "name": "Minecraft.py",
   "description": "Be the server admin: view the world isometrically and program NPC workers (miners, lumberjacks...) in a Python-like language.",
-  "authors": ["Minecraft.py"],
+  "authors": ["SquillChills"],
+  "contact": {
+    "homepage": "https://github.com/SquillChills/Minecraft.py",
+    "sources": "https://github.com/SquillChills/Minecraft.py",
+    "issues": "https://github.com/SquillChills/Minecraft.py/issues"
+  },
   "license": "MIT",
   "environment": "*",
   "entrypoints": {

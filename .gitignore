@@ -3,3 +3,7 @@ build/
 run/
 .idea/
 *.iml
+.vscode/
+hs_err_pid*.log
+*.log
+.DS_Store

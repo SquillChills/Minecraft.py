@@ -8,7 +8,7 @@ Modes (chosen at world creation): **Progression** (Unlock Tree: `UnlockTree`, `P
 - Needs JDK 25 (set `JAVA_HOME`). Build: `.\gradlew.bat build --console=plain -q` (silent = success). Output: `build/libs/minecraft-py-<version>.jar` (use this one, not the `-sources`/`-dev` jars).
 - Install for manual testing: copy that jar into the `mods` folder of a Prism "26.4.1 Fabric" instance (Sodium + Fabric API).
 - UI tour: add `-Dminecraft_py.selftest.ui=true` to the self-test for screenshots of docs/inventory at default size and fullscreen.
-- Self-test (dev client, scripted): `$env:JAVA_TOOL_OPTIONS='-Dminecraft_py.selftest=true'; .\gradlew.bat runClient --console=plain -q`, then read `run/logs/latest.log` (grep `SELFTEST`, `console|`) and `run/screenshots/*.png`. Logic lives in `client/SelfTest.java`. A full cycle takes ~1.5–3 min; keep verification minimal — the user dislikes slow tests.
+- Self-test (dev client, scripted): `$env:JAVA_TOOL_OPTIONS='-Dminecraft_py.selftest=true'; .\gradlew.bat runClient --console=plain -q`, then read `run/logs/latest.log` (grep `SELFTEST`, `console|`) and `run/screenshots/*.png`. Logic lives in `client/SelfTest.java`. A full cycle takes ~1.5–3 min; keep verification minimal.
 - Do not extract the Minecraft jar. Inspect classes with `javap -private [-c] -cp <minecraft-merged-deobf-26.4.1.jar> <class>` (jar is in `~/.gradle/caches/fabric-loom/minecraftMaven/...`). Never javap the whole jar (too slow); target single classes.
 - Releases: tag `vX.Y.Z-alpha`, `gh release create ... --prerelease` with the built jar. Commit/push only when the user asks.
 
